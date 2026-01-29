@@ -1,0 +1,172 @@
+import { app } from 'electron';
+import * as fs from 'fs';
+import * as path from 'path';
+import type { EntityType, Settings } from '../shared/types';
+
+const DATA_FOLDER_NAME = 'EvalTool';
+
+export class StorageService {
+  private dataPath: string;
+
+  constructor() {
+    // Default to ~/Documents/EvalTool
+    this.dataPath = path.join(app.getPath('documents'), DATA_FOLDER_NAME);
+    this.ensureDirectories();
+  }
+
+  private ensureDirectories(): void {
+    const directories = ['agents', 'testSuites', 'evaluations', 'judges'];
+
+    // Ensure base data directory exists
+    if (!fs.existsSync(this.dataPath)) {
+      fs.mkdirSync(this.dataPath, { recursive: true });
+    }
+
+    // Ensure entity subdirectories exist
+    for (const dir of directories) {
+      const dirPath = path.join(this.dataPath, dir);
+      if (!fs.existsSync(dirPath)) {
+        fs.mkdirSync(dirPath, { recursive: true });
+      }
+    }
+  }
+
+  getDataPath(): string {
+    return this.dataPath;
+  }
+
+  setDataPath(newPath: string): void {
+    this.dataPath = newPath;
+    this.ensureDirectories();
+  }
+
+  private getEntityPath(entityType: EntityType, id: string): string {
+    return path.join(this.dataPath, entityType, `${id}.json`);
+  }
+
+  private getEntityDir(entityType: EntityType): string {
+    return path.join(this.dataPath, entityType);
+  }
+
+  async read<T>(entityType: EntityType, id: string): Promise<T | null> {
+    const filePath = this.getEntityPath(entityType, id);
+
+    try {
+      if (!fs.existsSync(filePath)) {
+        return null;
+      }
+      const content = fs.readFileSync(filePath, 'utf-8');
+      return JSON.parse(content) as T;
+    } catch (error) {
+      console.error(`Error reading ${entityType}/${id}:`, error);
+      return null;
+    }
+  }
+
+  async write<T extends { id: string }>(entityType: EntityType, data: T): Promise<void> {
+    const filePath = this.getEntityPath(entityType, data.id);
+
+    try {
+      fs.writeFileSync(filePath, JSON.stringify(data, null, 2), 'utf-8');
+    } catch (error) {
+      console.error(`Error writing ${entityType}/${data.id}:`, error);
+      throw error;
+    }
+  }
+
+  async delete(entityType: EntityType, id: string): Promise<void> {
+    const filePath = this.getEntityPath(entityType, id);
+
+    try {
+      if (fs.existsSync(filePath)) {
+        fs.unlinkSync(filePath);
+      }
+    } catch (error) {
+      console.error(`Error deleting ${entityType}/${id}:`, error);
+      throw error;
+    }
+  }
+
+  async list<T>(entityType: EntityType): Promise<T[]> {
+    const dirPath = this.getEntityDir(entityType);
+
+    try {
+      if (!fs.existsSync(dirPath)) {
+        return [];
+      }
+
+      const files = fs.readdirSync(dirPath).filter((f) => f.endsWith('.json'));
+      const items: T[] = [];
+
+      for (const file of files) {
+        const filePath = path.join(dirPath, file);
+        try {
+          const content = fs.readFileSync(filePath, 'utf-8');
+          items.push(JSON.parse(content) as T);
+        } catch (error) {
+          console.error(`Error reading file ${file}:`, error);
+        }
+      }
+
+      return items;
+    } catch (error) {
+      console.error(`Error listing ${entityType}:`, error);
+      return [];
+    }
+  }
+
+  // Settings are stored in a single file
+  private getSettingsPath(): string {
+    return path.join(this.dataPath, 'settings.json');
+  }
+
+  async getSettings(): Promise<Settings> {
+    const filePath = this.getSettingsPath();
+
+    const defaultSettings: Settings = {
+      dataPath: this.dataPath,
+      apiKeys: {},
+      defaults: {
+        provider: 'anthropic',
+        model: 'claude-sonnet-4-20250514',
+        temperature: 0.7,
+        maxTokens: 4096,
+      },
+      ui: {
+        theme: 'system',
+        compactMode: false,
+      },
+    };
+
+    try {
+      if (!fs.existsSync(filePath)) {
+        return defaultSettings;
+      }
+      const content = fs.readFileSync(filePath, 'utf-8');
+      return { ...defaultSettings, ...JSON.parse(content) };
+    } catch (error) {
+      console.error('Error reading settings:', error);
+      return defaultSettings;
+    }
+  }
+
+  async setSettings(settings: Partial<Settings>): Promise<void> {
+    const filePath = this.getSettingsPath();
+
+    try {
+      const current = await this.getSettings();
+      const updated = { ...current, ...settings };
+      fs.writeFileSync(filePath, JSON.stringify(updated, null, 2), 'utf-8');
+
+      // Update data path if changed
+      if (settings.dataPath && settings.dataPath !== this.dataPath) {
+        this.setDataPath(settings.dataPath);
+      }
+    } catch (error) {
+      console.error('Error writing settings:', error);
+      throw error;
+    }
+  }
+}
+
+export const storage = new StorageService();

@@ -1,0 +1,237 @@
+import { app, BrowserWindow, ipcMain, dialog } from 'electron';
+import https from 'node:https';
+import path from 'node:path';
+import started from 'electron-squirrel-startup';
+import { storage } from './main/storage';
+import { evaluationRunner } from './main/evaluationRunner';
+import type { EntityType, Settings } from './shared/types';
+
+// Handle creating/removing shortcuts on Windows when installing/uninstalling.
+if (started) {
+  app.quit();
+}
+
+let mainWindow: BrowserWindow | null = null;
+
+const createWindow = () => {
+  // Create the browser window.
+  mainWindow = new BrowserWindow({
+    width: 1200,
+    height: 800,
+    minWidth: 800,
+    minHeight: 600,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+    },
+    titleBarStyle: 'hiddenInset',
+    trafficLightPosition: { x: 16, y: 12 },
+  });
+
+  // Load the index.html of the app.
+  if (MAIN_WINDOW_VITE_DEV_SERVER_URL) {
+    mainWindow.loadURL(MAIN_WINDOW_VITE_DEV_SERVER_URL);
+  } else {
+    mainWindow.loadFile(
+      path.join(__dirname, `../renderer/${MAIN_WINDOW_VITE_NAME}/index.html`)
+    );
+  }
+
+  // Open DevTools in development
+  if (MAIN_WINDOW_VITE_DEV_SERVER_URL) {
+    mainWindow.webContents.openDevTools();
+  }
+};
+
+// Register IPC handlers
+function registerIpcHandlers() {
+  // Storage handlers
+  ipcMain.handle(
+    'storage:read',
+    async (_event, entityType: EntityType, id: string) => {
+      return storage.read(entityType, id);
+    }
+  );
+
+  ipcMain.handle(
+    'storage:write',
+    async (_event, entityType: EntityType, data: { id: string }) => {
+      return storage.write(entityType, data);
+    }
+  );
+
+  ipcMain.handle(
+    'storage:delete',
+    async (_event, entityType: EntityType, id: string) => {
+      return storage.delete(entityType, id);
+    }
+  );
+
+  ipcMain.handle('storage:list', async (_event, entityType: EntityType) => {
+    return storage.list(entityType);
+  });
+
+  // Settings handlers
+  ipcMain.handle('settings:get', async () => {
+    return storage.getSettings();
+  });
+
+  ipcMain.handle('settings:set', async (_event, settings: Partial<Settings>) => {
+    return storage.setSettings(settings);
+  });
+
+  // Evaluation handlers
+  ipcMain.handle(
+    'evaluation:run',
+    async (_event, evaluationId: string, options?: { retryFailedOnly?: boolean }) => {
+      console.log('Running evaluation:', evaluationId, options);
+      evaluationRunner.run(
+        evaluationId,
+        (progress) => {
+          // Send progress to renderer
+          if (mainWindow && !mainWindow.isDestroyed()) {
+            mainWindow.webContents.send('evaluation:progress', progress);
+          }
+        },
+        options
+      );
+    }
+  );
+
+  ipcMain.handle('evaluation:stop', async (_event, evaluationId: string) => {
+    console.log('Stopping evaluation:', evaluationId);
+    evaluationRunner.stop(evaluationId);
+  });
+
+  // Dialog handlers
+  ipcMain.handle('dialog:selectFolder', async () => {
+    const result = await dialog.showOpenDialog(mainWindow!, {
+      properties: ['openDirectory', 'createDirectory'],
+      title: 'Select Data Storage Folder',
+    });
+    if (result.canceled || result.filePaths.length === 0) {
+      return null;
+    }
+    return result.filePaths[0];
+  });
+
+  // API testing handlers
+  ipcMain.handle('api:testAnthropicKey', async (_event, apiKey: string) => {
+    return new Promise((resolve) => {
+      const postData = JSON.stringify({
+        model: 'claude-3-haiku-20240307',
+        max_tokens: 10,
+        messages: [{ role: 'user', content: 'Hi' }],
+      });
+
+      const req = https.request(
+        {
+          hostname: 'api.anthropic.com',
+          port: 443,
+          path: '/v1/messages',
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Content-Length': Buffer.byteLength(postData),
+            'x-api-key': apiKey,
+            'anthropic-version': '2023-06-01',
+          },
+        },
+        (res) => {
+          let data = '';
+          res.on('data', (chunk) => {
+            data += chunk;
+          });
+          res.on('end', () => {
+            if (res.statusCode === 200) {
+              resolve({ success: true });
+            } else if (res.statusCode === 401) {
+              resolve({ success: false, error: 'Invalid API key' });
+            } else {
+              // Try to parse error message from response
+              try {
+                const parsed = JSON.parse(data);
+                const errorMsg = parsed.error?.message || `HTTP ${res.statusCode}`;
+                resolve({ success: false, error: errorMsg });
+              } catch {
+                resolve({ success: false, error: `HTTP ${res.statusCode}` });
+              }
+            }
+          });
+        }
+      );
+
+      req.on('error', (e) => {
+        resolve({ success: false, error: e.message });
+      });
+
+      req.write(postData);
+      req.end();
+    });
+  });
+
+  ipcMain.handle('api:testOpenAIKey', async (_event, apiKey: string) => {
+    return new Promise((resolve) => {
+      const req = https.request(
+        {
+          hostname: 'api.openai.com',
+          port: 443,
+          path: '/v1/models',
+          method: 'GET',
+          headers: {
+            Authorization: `Bearer ${apiKey}`,
+          },
+        },
+        (res) => {
+          let data = '';
+          res.on('data', (chunk) => {
+            data += chunk;
+          });
+          res.on('end', () => {
+            if (res.statusCode === 200) {
+              resolve({ success: true });
+            } else if (res.statusCode === 401) {
+              resolve({ success: false, error: 'Invalid API key' });
+            } else {
+              try {
+                const parsed = JSON.parse(data);
+                const errorMsg = parsed.error?.message || `HTTP ${res.statusCode}`;
+                resolve({ success: false, error: errorMsg });
+              } catch {
+                resolve({ success: false, error: `HTTP ${res.statusCode}` });
+              }
+            }
+          });
+        }
+      );
+
+      req.on('error', (e) => {
+        resolve({ success: false, error: e.message });
+      });
+
+      req.end();
+    });
+  });
+}
+
+// This method will be called when Electron has finished
+// initialization and is ready to create browser windows.
+app.on('ready', () => {
+  registerIpcHandlers();
+  createWindow();
+});
+
+// Quit when all windows are closed, except on macOS.
+app.on('window-all-closed', () => {
+  if (process.platform !== 'darwin') {
+    app.quit();
+  }
+});
+
+app.on('activate', () => {
+  // On macOS, re-create a window when the dock icon is clicked.
+  if (BrowserWindow.getAllWindows().length === 0) {
+    createWindow();
+  }
+});
