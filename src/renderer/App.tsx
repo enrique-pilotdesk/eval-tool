@@ -5,8 +5,10 @@ import AgentEditorPage from './pages/AgentEditorPage';
 import TestSuitesPage from './pages/TestSuitesPage';
 import EvaluationsPage from './pages/EvaluationsPage';
 import JudgesPage from './pages/JudgesPage';
+import JudgeEditorPage from './pages/JudgeEditorPage';
 import McpServersPage from './pages/McpServersPage';
 import McpServerEditorPage from './pages/McpServerEditorPage';
+import PlaygroundPage from './pages/PlaygroundPage';
 import SettingsPage from './pages/SettingsPage';
 import PalettePage from './pages/PalettePage';
 import { useTheme } from './hooks/useTheme';
@@ -24,8 +26,10 @@ function App() {
         <Route path="/test-suites" element={<TestSuitesPage />} />
         <Route path="/evaluations" element={<EvaluationsPage />} />
         <Route path="/judges" element={<JudgesPage />} />
+        <Route path="/judges/:id" element={<JudgeEditorPage />} />
         <Route path="/mcp-servers" element={<McpServersPage />} />
         <Route path="/mcp-servers/:id" element={<McpServerEditorPage />} />
+        <Route path="/playground" element={<PlaygroundPage />} />
         <Route path="/settings" element={<SettingsPage />} />
         <Route path="/palette" element={<PalettePage />} />
       </Routes>

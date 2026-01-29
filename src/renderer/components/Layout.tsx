@@ -1,6 +1,6 @@
 import { NavLink } from 'react-router-dom';
 import type { ReactNode } from 'react';
-import { Bot, ClipboardList, Play, Scale, Settings, FlaskConical, Plug } from 'lucide-react';
+import { Bot, ClipboardList, Play, Scale, Settings, FlaskConical, Plug, MessageSquare } from 'lucide-react';
 
 interface LayoutProps {
   children: ReactNode;
@@ -12,6 +12,7 @@ const navItems = [
   { to: '/evaluations', label: 'Evaluations', icon: Play },
   { to: '/judges', label: 'Judges', icon: Scale },
   { to: '/mcp-servers', label: 'MCP Servers', icon: Plug },
+  { to: '/playground', label: 'Playground', icon: MessageSquare },
   { to: '/settings', label: 'Settings', icon: Settings },
 ];
 

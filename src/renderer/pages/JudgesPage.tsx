@@ -1,18 +1,15 @@
 import { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { Scale } from 'lucide-react';
-import type { Judge, DefaultSettings } from '@shared/types';
-import JudgeEditor from '../components/JudgeEditor';
+import type { Judge } from '@shared/types';
 
 export default function JudgesPage() {
+  const navigate = useNavigate();
   const [judges, setJudges] = useState<Judge[]>([]);
-  const [defaults, setDefaults] = useState<DefaultSettings | undefined>();
   const [loading, setLoading] = useState(true);
-  const [editingJudge, setEditingJudge] = useState<Judge | null>(null);
-  const [isCreating, setIsCreating] = useState(false);
 
   useEffect(() => {
     loadJudges();
-    loadDefaults();
   }, []);
 
   async function loadJudges() {
@@ -28,44 +25,12 @@ export default function JudgesPage() {
     }
   }
 
-  async function loadDefaults() {
-    try {
-      const settings = await window.electronAPI.settings.get();
-      setDefaults(settings.defaults);
-    } catch (error) {
-      console.error('Failed to load defaults:', error);
-    }
-  }
-
   function handleCreate() {
-    setEditingJudge(null);
-    setIsCreating(true);
+    navigate('/judges/new');
   }
 
   function handleEdit(judge: Judge) {
-    setEditingJudge(judge);
-    setIsCreating(true);
-  }
-
-  async function handleSave(judge: Judge) {
-    await window.electronAPI.storage.write('judges', judge);
-    setIsCreating(false);
-    setEditingJudge(null);
-    await loadJudges();
-  }
-
-  async function handleDelete(id: string) {
-    if (confirm('Are you sure you want to delete this judge?')) {
-      await window.electronAPI.storage.delete('judges', id);
-      setIsCreating(false);
-      setEditingJudge(null);
-      await loadJudges();
-    }
-  }
-
-  function handleCancel() {
-    setIsCreating(false);
-    setEditingJudge(null);
+    navigate(`/judges/${judge.id}`);
   }
 
   function getScoringLabel(method: Judge['scoringMethod']) {
@@ -134,16 +99,6 @@ export default function JudgesPage() {
           </div>
         )}
       </div>
-
-      {isCreating && (
-        <JudgeEditor
-          judge={editingJudge}
-          defaults={editingJudge ? undefined : defaults}
-          onSave={handleSave}
-          onCancel={handleCancel}
-          onDelete={editingJudge ? handleDelete : undefined}
-        />
-      )}
     </>
   );
 }

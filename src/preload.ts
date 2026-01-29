@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron';
-import type { EntityType, Settings, McpServer, McpToolDefinition } from './shared/types';
+import type { EntityType, Settings, McpServer, McpToolDefinition, ToolCall } from './shared/types';
 
 // Expose protected methods that allow the renderer process to use
 // ipcRenderer without exposing the entire object
@@ -67,6 +67,24 @@ contextBridge.exposeInMainWorld('electronAPI', {
     ): Promise<{ success: boolean; tools?: McpToolDefinition[]; error?: string }> =>
       ipcRenderer.invoke('mcp:listTools', serverId),
   },
+
+  // Playground operations
+  playground: {
+    run: (
+      agentId: string,
+      input: string,
+      history: Array<{ role: string; content: string }>
+    ): Promise<{ output: string; toolCalls?: ToolCall[] }> =>
+      ipcRenderer.invoke('playground:run', agentId, input, history),
+    onStream: (callback: (data: { type: string; content?: string; toolCall?: ToolCall; done?: boolean }) => void) => {
+      const subscription = (_event: Electron.IpcRendererEvent, data: { type: string; content?: string; toolCall?: ToolCall; done?: boolean }) =>
+        callback(data);
+      ipcRenderer.on('playground:stream', subscription);
+      return () => {
+        ipcRenderer.removeListener('playground:stream', subscription);
+      };
+    },
+  },
 });
 
 // Type declarations for the exposed API
@@ -100,6 +118,14 @@ export type ElectronAPI = {
     listTools: (
       serverId: string
     ) => Promise<{ success: boolean; tools?: McpToolDefinition[]; error?: string }>;
+  };
+  playground: {
+    run: (
+      agentId: string,
+      input: string,
+      history: Array<{ role: string; content: string }>
+    ) => Promise<{ output: string; toolCalls?: ToolCall[] }>;
+    onStream: (callback: (data: { type: string; content?: string; toolCall?: ToolCall; done?: boolean }) => void) => () => void;
   };
 };
 

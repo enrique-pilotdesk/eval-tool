@@ -177,7 +177,7 @@ export type IpcChannels =
   | 'evaluation:run'
   | 'evaluation:stop';
 
-export type EntityType = 'agents' | 'testSuites' | 'evaluations' | 'judges' | 'mcpServers';
+export type EntityType = 'agents' | 'testSuites' | 'evaluations' | 'judges' | 'mcpServers' | 'chatSessions';
 
 // MCP Server types
 export interface McpServer {
@@ -216,4 +216,27 @@ export interface ToolCall {
   output?: string;
   error?: string;
   durationMs?: number;
+}
+
+// Chat session types for Playground
+export interface ChatSession {
+  id: string;
+  name: string;
+  agentId: string;
+  messages: ChatMessage[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ChatMessage {
+  id: string;
+  role: 'user' | 'assistant';
+  content: string;
+  toolCalls?: ToolCall[];
+  agentId?: string;
+  agentName?: string;
+  model?: string;
+  tokenUsage?: TokenUsage;
+  latencyMs?: number;
+  timestamp: string;
 }

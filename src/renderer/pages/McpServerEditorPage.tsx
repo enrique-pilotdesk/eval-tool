@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, Eye, EyeOff } from 'lucide-react';
 import type { McpServer, McpServerAuth, McpToolDefinition } from '@shared/types';
 import Select from '../components/Select';
 
@@ -21,6 +21,8 @@ export default function McpServerEditorPage() {
   const [bearerToken, setBearerToken] = useState('');
   const [customHeaders, setCustomHeaders] = useState('');
   const [enabled, setEnabled] = useState(true);
+  const [showApiKey, setShowApiKey] = useState(false);
+  const [showBearerToken, setShowBearerToken] = useState(false);
 
   const [existingServer, setExistingServer] = useState<McpServer | null>(null);
 
@@ -263,13 +265,23 @@ export default function McpServerEditorPage() {
             {authType === 'api_key' && (
               <div className="form-group">
                 <label className="form-label">API Key</label>
-                <input
-                  type="password"
-                  className="form-input"
-                  value={apiKey}
-                  onChange={(e) => setApiKey(e.target.value)}
-                  placeholder="Enter API key"
-                />
+                <div className="input-with-toggle">
+                  <input
+                    type={showApiKey ? 'text' : 'password'}
+                    className="form-input"
+                    value={apiKey}
+                    onChange={(e) => setApiKey(e.target.value)}
+                    placeholder="Enter API key"
+                  />
+                  <button
+                    type="button"
+                    className="input-toggle-btn"
+                    onClick={() => setShowApiKey(!showApiKey)}
+                    title={showApiKey ? 'Hide' : 'Show'}
+                  >
+                    {showApiKey ? <EyeOff size={16} /> : <Eye size={16} />}
+                  </button>
+                </div>
                 <p className="form-hint">Sent as X-API-Key header</p>
               </div>
             )}
@@ -277,13 +289,23 @@ export default function McpServerEditorPage() {
             {authType === 'bearer' && (
               <div className="form-group">
                 <label className="form-label">Bearer Token</label>
-                <input
-                  type="password"
-                  className="form-input"
-                  value={bearerToken}
-                  onChange={(e) => setBearerToken(e.target.value)}
-                  placeholder="Enter bearer token"
-                />
+                <div className="input-with-toggle">
+                  <input
+                    type={showBearerToken ? 'text' : 'password'}
+                    className="form-input"
+                    value={bearerToken}
+                    onChange={(e) => setBearerToken(e.target.value)}
+                    placeholder="Enter bearer token"
+                  />
+                  <button
+                    type="button"
+                    className="input-toggle-btn"
+                    onClick={() => setShowBearerToken(!showBearerToken)}
+                    title={showBearerToken ? 'Hide' : 'Show'}
+                  >
+                    {showBearerToken ? <EyeOff size={16} /> : <Eye size={16} />}
+                  </button>
+                </div>
                 <p className="form-hint">Sent as Authorization: Bearer header</p>
               </div>
             )}

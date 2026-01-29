@@ -4,6 +4,7 @@ import path from 'node:path';
 import started from 'electron-squirrel-startup';
 import { storage } from './main/storage';
 import { evaluationRunner } from './main/evaluationRunner';
+import { playgroundRunner } from './main/playgroundRunner';
 import { mcpClientManager } from './main/mcpClient';
 import type { EntityType, Settings, McpServer } from './shared/types';
 
@@ -17,8 +18,8 @@ let mainWindow: BrowserWindow | null = null;
 const createWindow = () => {
   // Create the browser window.
   mainWindow = new BrowserWindow({
-    width: 1200,
-    height: 800,
+    width: 1400,
+    height: 900,
     minWidth: 800,
     minHeight: 600,
     webPreferences: {
@@ -37,11 +38,6 @@ const createWindow = () => {
     mainWindow.loadFile(
       path.join(__dirname, `../renderer/${MAIN_WINDOW_VITE_NAME}/index.html`)
     );
-  }
-
-  // Open DevTools in development
-  if (MAIN_WINDOW_VITE_DEV_SERVER_URL) {
-    mainWindow.webContents.openDevTools();
   }
 };
 
@@ -238,6 +234,30 @@ function registerIpcHandlers() {
       };
     }
   });
+
+  // Playground handler
+  ipcMain.handle(
+    'playground:run',
+    async (
+      _event,
+      agentId: string,
+      input: string,
+      history: Array<{ role: string; content: string }>
+    ) => {
+      // Set up streaming callback
+      playgroundRunner.setStreamCallback((data) => {
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          mainWindow.webContents.send('playground:stream', data);
+        }
+      });
+
+      try {
+        return await playgroundRunner.run(agentId, input, history);
+      } finally {
+        playgroundRunner.setStreamCallback(null);
+      }
+    }
+  );
 }
 
 // This method will be called when Electron has finished
