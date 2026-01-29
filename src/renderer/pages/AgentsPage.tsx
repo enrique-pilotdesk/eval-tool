@@ -1,17 +1,15 @@
 import { useState, useEffect } from 'react';
-import type { Agent, DefaultSettings } from '@shared/types';
-import AgentEditor from '../components/AgentEditor';
+import { useNavigate } from 'react-router-dom';
+import { Bot } from 'lucide-react';
+import type { Agent } from '@shared/types';
 
 export default function AgentsPage() {
+  const navigate = useNavigate();
   const [agents, setAgents] = useState<Agent[]>([]);
-  const [defaults, setDefaults] = useState<DefaultSettings | undefined>();
   const [loading, setLoading] = useState(true);
-  const [editingAgent, setEditingAgent] = useState<Agent | null>(null);
-  const [isCreating, setIsCreating] = useState(false);
 
   useEffect(() => {
     loadAgents();
-    loadDefaults();
   }, []);
 
   async function loadAgents() {
@@ -27,44 +25,12 @@ export default function AgentsPage() {
     }
   }
 
-  async function loadDefaults() {
-    try {
-      const settings = await window.electronAPI.settings.get();
-      setDefaults(settings.defaults);
-    } catch (error) {
-      console.error('Failed to load defaults:', error);
-    }
-  }
-
   function handleCreate() {
-    setEditingAgent(null);
-    setIsCreating(true);
+    navigate('/agents/new');
   }
 
   function handleEdit(agent: Agent) {
-    setEditingAgent(agent);
-    setIsCreating(true);
-  }
-
-  async function handleSave(agent: Agent) {
-    await window.electronAPI.storage.write('agents', agent);
-    setIsCreating(false);
-    setEditingAgent(null);
-    await loadAgents();
-  }
-
-  async function handleDelete(id: string) {
-    if (confirm('Are you sure you want to delete this agent?')) {
-      await window.electronAPI.storage.delete('agents', id);
-      setIsCreating(false);
-      setEditingAgent(null);
-      await loadAgents();
-    }
-  }
-
-  function handleCancel() {
-    setIsCreating(false);
-    setEditingAgent(null);
+    navigate(`/agents/${agent.id}`);
   }
 
   if (loading) {
@@ -93,7 +59,7 @@ export default function AgentsPage() {
       <div className="page-content">
         {agents.length === 0 ? (
           <div className="empty-state">
-            <div className="empty-state-icon">🤖</div>
+            <Bot className="empty-state-icon" size={48} />
             <h2 className="empty-state-title">No agents yet</h2>
             <p className="empty-state-description">
               Create your first agent to start testing.
@@ -118,23 +84,13 @@ export default function AgentsPage() {
                   </div>
                 </div>
                 <span className="badge badge-neutral">
-                  {agent.tools.length} tools
+                  {agent.mcpServerIds?.length || 0} MCP servers
                 </span>
               </div>
             ))}
           </div>
         )}
       </div>
-
-      {isCreating && (
-        <AgentEditor
-          agent={editingAgent}
-          defaults={editingAgent ? undefined : defaults}
-          onSave={handleSave}
-          onCancel={handleCancel}
-          onDelete={editingAgent ? handleDelete : undefined}
-        />
-      )}
     </>
   );
 }

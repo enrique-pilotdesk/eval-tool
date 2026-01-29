@@ -10,6 +10,7 @@ export interface Agent {
   tools: Tool[];
   skills: Skill[];
   parameters: ModelParameters;
+  mcpServerIds: string[];
   createdAt: string;
   updatedAt: string;
 }
@@ -60,7 +61,7 @@ export interface Evaluation {
   agentId: string;
   testSuiteId: string;
   judgeId?: string;
-  status: 'pending' | 'running' | 'completed' | 'failed';
+  status: 'pending' | 'running' | 'judging' | 'completed' | 'failed';
   results: EvaluationResult[];
   summary?: EvaluationSummary;
   runs?: EvaluationRun[]; // History of previous runs
@@ -84,6 +85,7 @@ export interface EvaluationResult {
   latencyMs: number;
   tokenUsage?: TokenUsage;
   judgeResult?: JudgeResult;
+  toolCalls?: ToolCall[];
   error?: string;
 }
 
@@ -175,4 +177,43 @@ export type IpcChannels =
   | 'evaluation:run'
   | 'evaluation:stop';
 
-export type EntityType = 'agents' | 'testSuites' | 'evaluations' | 'judges';
+export type EntityType = 'agents' | 'testSuites' | 'evaluations' | 'judges' | 'mcpServers';
+
+// MCP Server types
+export interface McpServer {
+  id: string;
+  name: string;
+  description?: string;
+  url: string;
+  auth: McpServerAuth;
+  enabled: boolean;
+  availableTools: McpToolDefinition[];
+  lastConnected?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface McpServerAuth {
+  type: 'none' | 'api_key' | 'bearer' | 'custom_headers';
+  apiKey?: string;
+  bearerToken?: string;
+  customHeaders?: Record<string, string>;
+}
+
+export interface McpToolDefinition {
+  name: string;
+  description: string;
+  inputSchema: object;
+}
+
+// Tool execution tracking
+export interface ToolCall {
+  id: string;
+  toolName: string;
+  serverId: string;
+  serverName: string;
+  input: Record<string, unknown>;
+  output?: string;
+  error?: string;
+  durationMs?: number;
+}

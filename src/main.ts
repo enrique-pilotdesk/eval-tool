@@ -4,7 +4,8 @@ import path from 'node:path';
 import started from 'electron-squirrel-startup';
 import { storage } from './main/storage';
 import { evaluationRunner } from './main/evaluationRunner';
-import type { EntityType, Settings } from './shared/types';
+import { mcpClientManager } from './main/mcpClient';
+import type { EntityType, Settings, McpServer } from './shared/types';
 
 // Handle creating/removing shortcuts on Windows when installing/uninstalling.
 if (started) {
@@ -85,7 +86,6 @@ function registerIpcHandlers() {
   ipcMain.handle(
     'evaluation:run',
     async (_event, evaluationId: string, options?: { retryFailedOnly?: boolean }) => {
-      console.log('Running evaluation:', evaluationId, options);
       evaluationRunner.run(
         evaluationId,
         (progress) => {
@@ -100,13 +100,15 @@ function registerIpcHandlers() {
   );
 
   ipcMain.handle('evaluation:stop', async (_event, evaluationId: string) => {
-    console.log('Stopping evaluation:', evaluationId);
     evaluationRunner.stop(evaluationId);
   });
 
   // Dialog handlers
   ipcMain.handle('dialog:selectFolder', async () => {
-    const result = await dialog.showOpenDialog(mainWindow!, {
+    if (!mainWindow) {
+      return null;
+    }
+    const result = await dialog.showOpenDialog(mainWindow, {
       properties: ['openDirectory', 'createDirectory'],
       title: 'Select Data Storage Folder',
     });
@@ -212,6 +214,29 @@ function registerIpcHandlers() {
 
       req.end();
     });
+  });
+
+  // MCP handlers
+  ipcMain.handle('mcp:testConnection', async (_event, server: McpServer) => {
+    return mcpClientManager.testConnection(server);
+  });
+
+  ipcMain.handle('mcp:listTools', async (_event, serverId: string) => {
+    const server = await storage.read<McpServer>('mcpServers', serverId);
+    if (!server) {
+      return { success: false, error: 'Server not found' };
+    }
+    try {
+      await mcpClientManager.connect(server);
+      const tools = await mcpClientManager.listTools(serverId);
+      await mcpClientManager.disconnect(serverId);
+      return { success: true, tools };
+    } catch (error) {
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : 'Failed to list tools',
+      };
+    }
   });
 }
 

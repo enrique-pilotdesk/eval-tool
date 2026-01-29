@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { Scale } from 'lucide-react';
 import type { Judge, DefaultSettings } from '@shared/types';
 import JudgeEditor from '../components/JudgeEditor';
 
@@ -101,7 +102,7 @@ export default function JudgesPage() {
       <div className="page-content">
         {judges.length === 0 ? (
           <div className="empty-state">
-            <div className="empty-state-icon">⚖️</div>
+            <Scale className="empty-state-icon" size={48} />
             <h2 className="empty-state-title">No judges yet</h2>
             <p className="empty-state-description">
               Create a judge to automatically evaluate agent responses.

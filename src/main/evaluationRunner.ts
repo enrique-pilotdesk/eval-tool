@@ -1,5 +1,6 @@
 import https from 'node:https';
 import { storage } from './storage';
+import { mcpClientManager } from './mcpClient';
 import type {
   Agent,
   TestSuite,
@@ -11,13 +12,16 @@ import type {
   JudgeResult,
   Settings,
   TokenUsage,
+  McpServer,
+  McpToolDefinition,
+  ToolCall,
 } from '../shared/types';
 
 type ProgressCallback = (progress: EvaluationProgress) => void;
 
 export interface EvaluationProgress {
   evaluationId: string;
-  status: 'running' | 'completed' | 'failed';
+  status: 'running' | 'judging' | 'completed' | 'failed';
   currentPrompt: number;
   totalPrompts: number;
   results?: EvaluationResult[];
@@ -63,6 +67,25 @@ class EvaluationRunner {
 
       // Load settings for API keys
       const settings = await storage.getSettings();
+
+      // Load and connect to MCP servers
+      const mcpServers: McpServer[] = [];
+      if (agent.mcpServerIds && agent.mcpServerIds.length > 0) {
+        for (const serverId of agent.mcpServerIds) {
+          const server = await storage.read<McpServer>('mcpServers', serverId);
+          if (server && server.enabled) {
+            try {
+              // Connect and get fresh list of available tools
+              const tools = await mcpClientManager.connect(server);
+              // Update the server's availableTools with fresh data from connection
+              server.availableTools = tools;
+              mcpServers.push(server);
+            } catch (error) {
+              console.error(`Failed to connect to MCP server ${server.name}:`, error);
+            }
+          }
+        }
+      }
 
       // Handle retry vs full run
       if (retryFailedOnly) {
@@ -144,10 +167,11 @@ class EvaluationRunner {
           if (!prompt) return;
 
           try {
-            const response = await this.runPrompt(agent, prompt.input, settings);
+            const response = await this.runPrompt(agent, prompt.input, settings, mcpServers);
             result.output = response.output;
             result.latencyMs = response.latencyMs;
             result.tokenUsage = response.tokenUsage;
+            result.toolCalls = response.toolCalls;
             result.status = 'completed';
             result.error = undefined;
           } catch (error) {
@@ -183,7 +207,19 @@ class EvaluationRunner {
             (r) => r.status === 'completed' && !r.judgeResult
           );
 
-          for (const result of toJudge) {
+          // Send judging status
+          if (toJudge.length > 0) {
+            onProgress({
+              evaluationId,
+              status: 'judging',
+              currentPrompt: 0,
+              totalPrompts: toJudge.length,
+              results: evaluation.results,
+            });
+          }
+
+          for (let i = 0; i < toJudge.length; i++) {
+            const result = toJudge[i];
             if (abortController.signal.aborted) break;
 
             const prompt = testSuite.prompts.find((p) => p.id === result.promptId);
@@ -193,6 +229,15 @@ class EvaluationRunner {
               const judgeResult = await this.runJudge(judge, prompt, result, settings);
               result.judgeResult = judgeResult;
               await storage.write('evaluations', evaluation);
+
+              // Send judging progress update
+              onProgress({
+                evaluationId,
+                status: 'judging',
+                currentPrompt: i + 1,
+                totalPrompts: toJudge.length,
+                results: evaluation.results,
+              });
             } catch (error) {
               console.error('Judge error:', error);
             }
@@ -248,6 +293,8 @@ class EvaluationRunner {
       });
     } finally {
       this.runningEvaluations.delete(evaluationId);
+      // Disconnect from all MCP servers
+      await mcpClientManager.disconnectAll();
     }
   }
 
@@ -261,25 +308,43 @@ class EvaluationRunner {
   private async runPrompt(
     agent: Agent,
     input: string,
-    settings: Settings
-  ): Promise<{ output: string; latencyMs: number; tokenUsage?: TokenUsage }> {
+    settings: Settings,
+    mcpServers: McpServer[]
+  ): Promise<{ output: string; latencyMs: number; tokenUsage?: TokenUsage; toolCalls?: ToolCall[] }> {
     const startTime = Date.now();
+    const toolCalls: ToolCall[] = [];
+
+    // Build tool definitions from MCP servers
+    const tools = this.buildToolDefinitions(mcpServers);
+    const serverMap = new Map(mcpServers.map((s) => [s.id, s]));
 
     if (agent.provider === 'openai') {
-      const result = await this.callOpenAI(agent, input, settings.apiKeys.openai || '');
+      const result = await this.callOpenAIWithTools(agent, input, settings.apiKeys.openai || '', tools, mcpServers, serverMap, toolCalls);
       return {
         ...result,
         latencyMs: Date.now() - startTime,
+        toolCalls: toolCalls.length > 0 ? toolCalls : undefined,
       };
     } else if (agent.provider === 'anthropic') {
-      const result = await this.callAnthropic(agent, input, settings.apiKeys.anthropic || '');
+      const result = await this.callAnthropicWithTools(agent, input, settings.apiKeys.anthropic || '', tools, mcpServers, serverMap, toolCalls);
       return {
         ...result,
         latencyMs: Date.now() - startTime,
+        toolCalls: toolCalls.length > 0 ? toolCalls : undefined,
       };
     } else {
       throw new Error(`Unsupported provider: ${agent.provider}`);
     }
+  }
+
+  private buildToolDefinitions(mcpServers: McpServer[]): { serverId: string; tool: McpToolDefinition }[] {
+    const tools: { serverId: string; tool: McpToolDefinition }[] = [];
+    for (const server of mcpServers) {
+      for (const tool of server.availableTools) {
+        tools.push({ serverId: server.id, tool });
+      }
+    }
+    return tools;
   }
 
   private callOpenAI(
@@ -426,6 +491,397 @@ class EvaluationRunner {
     });
   }
 
+  private async callAnthropicWithTools(
+    agent: Agent,
+    input: string,
+    apiKey: string,
+    tools: { serverId: string; tool: McpToolDefinition }[],
+    mcpServers: McpServer[],
+    serverMap: Map<string, McpServer>,
+    toolCallsTracker: ToolCall[]
+  ): Promise<{ output: string; tokenUsage?: TokenUsage }> {
+    if (!apiKey) {
+      throw new Error('Anthropic API key not configured');
+    }
+
+    // If no tools, use the simple version
+    if (tools.length === 0) {
+      return this.callAnthropic(agent, input, apiKey);
+    }
+
+    // Build Anthropic tool definitions
+    const anthropicTools = tools.map(({ tool }) => ({
+      name: tool.name,
+      description: tool.description,
+      input_schema: tool.inputSchema,
+    }));
+
+    // Create a map from tool name to server ID
+    const toolToServer = new Map<string, string>();
+    for (const { serverId, tool } of tools) {
+      toolToServer.set(tool.name, serverId);
+    }
+
+    const messages: Array<{ role: string; content: unknown }> = [
+      { role: 'user', content: input },
+    ];
+
+    const totalTokenUsage: TokenUsage = { inputTokens: 0, outputTokens: 0 };
+    let finalOutput = '';
+    const maxIterations = 10;
+
+    for (let iteration = 0; iteration < maxIterations; iteration++) {
+      const response = await this.callAnthropicRaw(agent, messages, anthropicTools, apiKey);
+
+      // Accumulate token usage
+      if (response.tokenUsage) {
+        totalTokenUsage.inputTokens += response.tokenUsage.inputTokens;
+        totalTokenUsage.outputTokens += response.tokenUsage.outputTokens;
+      }
+
+      // Check if there are tool uses in the response
+      const toolUseBlocks = response.content.filter(
+        (block: { type: string }) => block.type === 'tool_use'
+      );
+
+      // Extract text output
+      const textBlocks = response.content.filter(
+        (block: { type: string }) => block.type === 'text'
+      );
+      if (textBlocks.length > 0) {
+        finalOutput = textBlocks.map((b: { text: string }) => b.text).join('\n');
+      }
+
+      // If no tool use, we're done
+      if (toolUseBlocks.length === 0 || response.stopReason === 'end_turn') {
+        break;
+      }
+
+      // Add assistant message with tool use
+      messages.push({ role: 'assistant', content: response.content });
+
+      // Execute each tool and collect results
+      const toolResults: Array<{ type: 'tool_result'; tool_use_id: string; content: string }> = [];
+
+      for (const toolUse of toolUseBlocks) {
+        const serverId = toolToServer.get(toolUse.name);
+        const server = serverId ? serverMap.get(serverId) : undefined;
+
+        const toolCall: ToolCall = {
+          id: crypto.randomUUID(),
+          toolName: toolUse.name,
+          serverId: serverId || 'unknown',
+          serverName: server?.name || 'Unknown Server',
+          input: toolUse.input as Record<string, unknown>,
+        };
+
+        if (serverId) {
+          const result = await mcpClientManager.callTool(
+            serverId,
+            toolUse.name,
+            toolUse.input as Record<string, unknown>
+          );
+          toolCall.output = result.output;
+          toolCall.error = result.error;
+          toolCall.durationMs = result.durationMs;
+
+          toolResults.push({
+            type: 'tool_result',
+            tool_use_id: toolUse.id,
+            content: result.error || result.output,
+          });
+        } else {
+          toolCall.error = 'Server not found';
+          toolResults.push({
+            type: 'tool_result',
+            tool_use_id: toolUse.id,
+            content: 'Error: Server not found',
+          });
+        }
+
+        toolCallsTracker.push(toolCall);
+      }
+
+      // Add tool results as user message
+      messages.push({ role: 'user', content: toolResults });
+    }
+
+    return {
+      output: finalOutput,
+      tokenUsage: totalTokenUsage,
+    };
+  }
+
+  private callAnthropicRaw(
+    agent: Agent,
+    messages: Array<{ role: string; content: unknown }>,
+    tools: Array<{ name: string; description: string; input_schema: object }>,
+    apiKey: string
+  ): Promise<{
+    content: Array<{ type: string; text?: string; id?: string; name?: string; input?: unknown }>;
+    stopReason: string;
+    tokenUsage?: TokenUsage;
+  }> {
+    return new Promise((resolve, reject) => {
+      const body: Record<string, unknown> = {
+        model: agent.model,
+        max_tokens: agent.parameters.maxTokens ?? 1024,
+        messages,
+      };
+
+      if (agent.systemPrompt) {
+        body.system = agent.systemPrompt;
+      }
+
+      if (tools.length > 0) {
+        body.tools = tools;
+      }
+
+      const postData = JSON.stringify(body);
+
+      const req = https.request(
+        {
+          hostname: 'api.anthropic.com',
+          port: 443,
+          path: '/v1/messages',
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Content-Length': Buffer.byteLength(postData),
+            'x-api-key': apiKey,
+            'anthropic-version': '2023-06-01',
+          },
+        },
+        (res) => {
+          let data = '';
+          res.on('data', (chunk) => {
+            data += chunk;
+          });
+          res.on('end', () => {
+            try {
+              const parsed = JSON.parse(data);
+              if (res.statusCode === 200) {
+                resolve({
+                  content: parsed.content || [],
+                  stopReason: parsed.stop_reason || 'end_turn',
+                  tokenUsage: parsed.usage
+                    ? {
+                        inputTokens: parsed.usage.input_tokens,
+                        outputTokens: parsed.usage.output_tokens,
+                      }
+                    : undefined,
+                });
+              } else {
+                reject(new Error(parsed.error?.message || `HTTP ${res.statusCode}`));
+              }
+            } catch {
+              reject(new Error(`Failed to parse response: ${data}`));
+            }
+          });
+        }
+      );
+
+      req.on('error', (e) => {
+        reject(new Error(e.message));
+      });
+
+      req.write(postData);
+      req.end();
+    });
+  }
+
+  private async callOpenAIWithTools(
+    agent: Agent,
+    input: string,
+    apiKey: string,
+    tools: { serverId: string; tool: McpToolDefinition }[],
+    mcpServers: McpServer[],
+    serverMap: Map<string, McpServer>,
+    toolCallsTracker: ToolCall[]
+  ): Promise<{ output: string; tokenUsage?: TokenUsage }> {
+    if (!apiKey) {
+      throw new Error('OpenAI API key not configured');
+    }
+
+    // If no tools, use the simple version
+    if (tools.length === 0) {
+      return this.callOpenAI(agent, input, apiKey);
+    }
+
+    // Build OpenAI tool definitions
+    const openaiTools = tools.map(({ tool }) => ({
+      type: 'function' as const,
+      function: {
+        name: tool.name,
+        description: tool.description,
+        parameters: tool.inputSchema,
+      },
+    }));
+
+    // Create a map from tool name to server ID
+    const toolToServer = new Map<string, string>();
+    for (const { serverId, tool } of tools) {
+      toolToServer.set(tool.name, serverId);
+    }
+
+    const messages: Array<{ role: string; content?: string | null; tool_calls?: unknown[]; tool_call_id?: string; name?: string }> = [];
+
+    if (agent.systemPrompt) {
+      messages.push({ role: 'system', content: agent.systemPrompt });
+    }
+    messages.push({ role: 'user', content: input });
+
+    const totalTokenUsage: TokenUsage = { inputTokens: 0, outputTokens: 0 };
+    let finalOutput = '';
+    const maxIterations = 10;
+
+    for (let iteration = 0; iteration < maxIterations; iteration++) {
+      const response = await this.callOpenAIRaw(agent, messages, openaiTools, apiKey);
+
+      // Accumulate token usage
+      if (response.tokenUsage) {
+        totalTokenUsage.inputTokens += response.tokenUsage.inputTokens;
+        totalTokenUsage.outputTokens += response.tokenUsage.outputTokens;
+      }
+
+      const assistantMessage = response.message;
+
+      // If there's content, save it
+      if (assistantMessage.content) {
+        finalOutput = assistantMessage.content;
+      }
+
+      // Check if there are tool calls
+      if (!assistantMessage.tool_calls || assistantMessage.tool_calls.length === 0) {
+        break;
+      }
+
+      // Add assistant message to conversation
+      messages.push(assistantMessage);
+
+      // Execute each tool and add results
+      for (const toolCall of assistantMessage.tool_calls) {
+        const serverId = toolToServer.get(toolCall.function.name);
+        const server = serverId ? serverMap.get(serverId) : undefined;
+
+        let args: Record<string, unknown> = {};
+        try {
+          args = JSON.parse(toolCall.function.arguments || '{}');
+        } catch {
+          // Invalid JSON
+        }
+
+        const trackedCall: ToolCall = {
+          id: crypto.randomUUID(),
+          toolName: toolCall.function.name,
+          serverId: serverId || 'unknown',
+          serverName: server?.name || 'Unknown Server',
+          input: args,
+        };
+
+        let resultContent = '';
+
+        if (serverId) {
+          const result = await mcpClientManager.callTool(serverId, toolCall.function.name, args);
+          trackedCall.output = result.output;
+          trackedCall.error = result.error;
+          trackedCall.durationMs = result.durationMs;
+          resultContent = result.error || result.output;
+        } else {
+          trackedCall.error = 'Server not found';
+          resultContent = 'Error: Server not found';
+        }
+
+        toolCallsTracker.push(trackedCall);
+
+        // Add tool result message
+        messages.push({
+          role: 'tool',
+          tool_call_id: toolCall.id,
+          content: resultContent,
+        });
+      }
+    }
+
+    return {
+      output: finalOutput,
+      tokenUsage: totalTokenUsage,
+    };
+  }
+
+  private callOpenAIRaw(
+    agent: Agent,
+    messages: Array<{ role: string; content?: string | null; tool_calls?: unknown[]; tool_call_id?: string; name?: string }>,
+    tools: Array<{ type: 'function'; function: { name: string; description: string; parameters: object } }>,
+    apiKey: string
+  ): Promise<{
+    message: { content?: string; tool_calls?: Array<{ id: string; type: string; function: { name: string; arguments: string } }> };
+    tokenUsage?: TokenUsage;
+  }> {
+    return new Promise((resolve, reject) => {
+      const body: Record<string, unknown> = {
+        model: agent.model,
+        messages,
+        temperature: agent.parameters.temperature ?? 0.7,
+        max_tokens: agent.parameters.maxTokens ?? 1024,
+      };
+
+      if (tools.length > 0) {
+        body.tools = tools;
+      }
+
+      const postData = JSON.stringify(body);
+
+      const req = https.request(
+        {
+          hostname: 'api.openai.com',
+          port: 443,
+          path: '/v1/chat/completions',
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Content-Length': Buffer.byteLength(postData),
+            Authorization: `Bearer ${apiKey}`,
+          },
+        },
+        (res) => {
+          let data = '';
+          res.on('data', (chunk) => {
+            data += chunk;
+          });
+          res.on('end', () => {
+            try {
+              const parsed = JSON.parse(data);
+              if (res.statusCode === 200) {
+                const choice = parsed.choices?.[0];
+                resolve({
+                  message: choice?.message || {},
+                  tokenUsage: parsed.usage
+                    ? {
+                        inputTokens: parsed.usage.prompt_tokens,
+                        outputTokens: parsed.usage.completion_tokens,
+                      }
+                    : undefined,
+                });
+              } else {
+                reject(new Error(parsed.error?.message || `HTTP ${res.statusCode}`));
+              }
+            } catch {
+              reject(new Error(`Failed to parse response: ${data}`));
+            }
+          });
+        }
+      );
+
+      req.on('error', (e) => {
+        reject(new Error(e.message));
+      });
+
+      req.write(postData);
+      req.end();
+    });
+  }
+
   private async runJudge(
     judge: Judge,
     prompt: TestPrompt,
@@ -462,6 +918,21 @@ ${prompt.input}
 ## Assistant's Response
 ${result.output}
 `;
+
+    // Include tool calls if any were made
+    if (result.toolCalls && result.toolCalls.length > 0) {
+      judgePrompt += `
+## Tool Calls Made
+The assistant made the following tool calls during this response:
+`;
+      for (const call of result.toolCalls) {
+        judgePrompt += `
+### ${call.toolName} (${call.serverName})
+**Input:** ${JSON.stringify(call.input, null, 2)}
+**Output:** ${call.error ? `Error: ${call.error}` : call.output || '(no output)'}
+`;
+      }
+    }
 
     if (prompt.expectedBehavior) {
       judgePrompt += `

@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron';
-import type { EntityType, Settings } from './shared/types';
+import type { EntityType, Settings, McpServer, McpToolDefinition } from './shared/types';
 
 // Expose protected methods that allow the renderer process to use
 // ipcRenderer without exposing the entire object
@@ -55,6 +55,18 @@ contextBridge.exposeInMainWorld('electronAPI', {
     testOpenAIKey: (apiKey: string): Promise<{ success: boolean; error?: string }> =>
       ipcRenderer.invoke('api:testOpenAIKey', apiKey),
   },
+
+  // MCP operations
+  mcp: {
+    testConnection: (
+      server: McpServer
+    ): Promise<{ success: boolean; tools?: McpToolDefinition[]; error?: string }> =>
+      ipcRenderer.invoke('mcp:testConnection', server),
+    listTools: (
+      serverId: string
+    ): Promise<{ success: boolean; tools?: McpToolDefinition[]; error?: string }> =>
+      ipcRenderer.invoke('mcp:listTools', serverId),
+  },
 });
 
 // Type declarations for the exposed API
@@ -80,6 +92,14 @@ export type ElectronAPI = {
   api: {
     testAnthropicKey: (apiKey: string) => Promise<{ success: boolean; error?: string }>;
     testOpenAIKey: (apiKey: string) => Promise<{ success: boolean; error?: string }>;
+  };
+  mcp: {
+    testConnection: (
+      server: McpServer
+    ) => Promise<{ success: boolean; tools?: McpToolDefinition[]; error?: string }>;
+    listTools: (
+      serverId: string
+    ) => Promise<{ success: boolean; tools?: McpToolDefinition[]; error?: string }>;
   };
 };
 

@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
+import { ClipboardList } from 'lucide-react';
 import type { TestSuite, TestPrompt } from '@shared/types';
 
 export default function TestSuitesPage() {
@@ -94,7 +95,7 @@ export default function TestSuitesPage() {
       <div className="page-content">
         {testSuites.length === 0 ? (
           <div className="empty-state">
-            <div className="empty-state-icon">📋</div>
+            <ClipboardList className="empty-state-icon" size={48} />
             <h2 className="empty-state-title">No test suites yet</h2>
             <p className="empty-state-description">
               Create a test suite to define prompts for testing your agents.

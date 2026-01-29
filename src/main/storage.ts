@@ -15,7 +15,7 @@ export class StorageService {
   }
 
   private ensureDirectories(): void {
-    const directories = ['agents', 'testSuites', 'evaluations', 'judges'];
+    const directories = ['agents', 'testSuites', 'evaluations', 'judges', 'mcpServers'];
 
     // Ensure base data directory exists
     if (!fs.existsSync(this.dataPath)) {

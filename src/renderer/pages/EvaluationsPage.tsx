@@ -1,10 +1,11 @@
 import { useState, useEffect, useCallback } from 'react';
+import { Play, ArrowLeft, Info } from 'lucide-react';
 import Select from '../components/Select';
-import type { Evaluation, EvaluationRun, EvaluationResult, EvaluationSummary, Agent, TestSuite, Judge } from '@shared/types';
+import type { Evaluation, EvaluationResult, EvaluationSummary, Agent, TestSuite, Judge, ToolCall, TestPrompt } from '@shared/types';
 
 interface EvaluationProgress {
   evaluationId: string;
-  status: 'running' | 'completed' | 'failed';
+  status: 'running' | 'judging' | 'completed' | 'failed';
   currentPrompt: number;
   totalPrompts: number;
   results?: EvaluationResult[];
@@ -32,6 +33,8 @@ export default function EvaluationsPage() {
   const [selectedRunId, setSelectedRunId] = useState<string>('current');
   const [progress, setProgress] = useState<EvaluationProgress | null>(null);
   const [selectedResult, setSelectedResult] = useState<EvaluationResult | null>(null);
+  const [selectedToolCalls, setSelectedToolCalls] = useState<ToolCall[] | null>(null);
+  const [selectedExpectedPrompt, setSelectedExpectedPrompt] = useState<TestPrompt | null>(null);
 
   // New evaluation form state
   const [selectedAgentId, setSelectedAgentId] = useState('');
@@ -80,8 +83,9 @@ export default function EvaluationsPage() {
 
       // Update selected evaluation results in real-time
       if (prog.results && selectedEvaluation && prog.evaluationId === selectedEvaluation.id) {
+        const results = prog.results;
         setSelectedEvaluation((prev) =>
-          prev ? { ...prev, results: prog.results! } : prev
+          prev ? { ...prev, results } : prev
         );
       }
 
@@ -162,14 +166,10 @@ export default function EvaluationsPage() {
     switch (status) {
       case 'completed': return 'badge-success';
       case 'running': return 'badge-warning';
+      case 'judging': return 'badge-warning';
       case 'failed': return 'badge-error';
       default: return 'badge-neutral';
     }
-  }
-
-  function getJudge(id: string | undefined) {
-    if (!id) return null;
-    return judges.find(j => j.id === id) || null;
   }
 
   function formatRunDate(dateStr: string): string {
@@ -195,10 +195,11 @@ export default function EvaluationsPage() {
     // Add historical runs (newest first)
     if (evaluation.runs) {
       const historicalRuns = [...evaluation.runs].reverse();
+      const totalRuns = historicalRuns.length;
       historicalRuns.forEach((run, index) => {
         runs.push({
           id: run.id,
-          label: `Run ${evaluation.runs!.length - index} — ${formatRunDate(run.completedAt)}`,
+          label: `Run ${totalRuns - index} — ${formatRunDate(run.completedAt)}`,
           results: run.results,
           summary: run.summary,
           completedAt: run.completedAt,
@@ -247,14 +248,14 @@ export default function EvaluationsPage() {
     return (
       <>
         <header className="page-header">
-          <h1 className="page-title">{selectedEvaluation.name}</h1>
-          <div className="page-actions">
-            <button
-              className="btn btn-secondary"
-              onClick={() => setSelectedEvaluation(null)}
-            >
+          <div className="page-header-left">
+            <button className="btn btn-secondary btn-back" onClick={() => setSelectedEvaluation(null)}>
+              <ArrowLeft size={16} />
               Back
             </button>
+            <h1 className="page-title">{selectedEvaluation.name}</h1>
+          </div>
+          <div className="page-actions">
             {selectedEvaluation.status === 'running' ? (
               <button
                 className="btn btn-warning"
@@ -369,9 +370,12 @@ export default function EvaluationsPage() {
               );
             })()}
 
-            {/* Progress bar when running */}
-            {progress && progress.evaluationId === selectedEvaluation.id && (
+            {/* Progress bar when running or judging */}
+            {progress && progress.evaluationId === selectedEvaluation.id && progress.status !== 'completed' && (
               <div className="eval-progress-bar">
+                <span className="progress-label">
+                  {progress.status === 'judging' ? 'Judging...' : 'Running...'}
+                </span>
                 <div className="progress-bar">
                   <div
                     className="progress-fill"
@@ -397,6 +401,7 @@ export default function EvaluationsPage() {
                             <th className="col-num">#</th>
                             <th className="col-prompt">Prompt</th>
                             <th className="col-response">Response</th>
+                            <th className="col-tools">Tools</th>
                             <th className="col-judgement">Judgement</th>
                             <th className="col-result">Result</th>
                           </tr>
@@ -438,7 +443,48 @@ export default function EvaluationsPage() {
                                     )}
                                   </div>
                                   {result.status === 'completed' && (
-                                    <div className="cell-meta">{result.latencyMs}ms</div>
+                                    <div className="cell-meta">
+                                      {result.latencyMs}ms
+                                      {(() => {
+                                        const testSuite = testSuites.find(s => s.id === selectedEvaluation.testSuiteId);
+                                        const prompt = testSuite?.prompts.find(p => p.id === result.promptId);
+                                        if (prompt && (prompt.expectedBehavior || prompt.expectedOutput)) {
+                                          return (
+                                            <button
+                                              className="btn-icon-inline"
+                                              title="View expected result"
+                                              onClick={(e) => {
+                                                e.stopPropagation();
+                                                setSelectedExpectedPrompt(prompt);
+                                              }}
+                                            >
+                                              <Info size={14} />
+                                            </button>
+                                          );
+                                        }
+                                        return null;
+                                      })()}
+                                    </div>
+                                  )}
+                                </td>
+                                <td className="col-tools">
+                                  {result.toolCalls && result.toolCalls.length > 0 ? (
+                                    (() => {
+                                      const toolCalls = result.toolCalls;
+                                      return (
+                                        <span
+                                          className="tool-calls-badge"
+                                          onClick={(e) => {
+                                            e.stopPropagation();
+                                            setSelectedToolCalls(toolCalls);
+                                          }}
+                                        >
+                                          {toolCalls.length} call{toolCalls.length !== 1 ? 's' : ''}
+                                        </span>
+                                      );
+                                    })()
+                                  ) : (
+                                    <span className="text-muted">—</span>
                                   )}
                                 </td>
                                 <td className="col-judgement">
@@ -461,6 +507,10 @@ export default function EvaluationsPage() {
                                       {result.judgeResult.passed ? 'Pass' : 'Fail'}
                                       {result.judgeResult.score !== undefined && ` (${result.judgeResult.score})`}
                                     </span>
+                                  ) : selectedEvaluation.judgeId && (selectedEvaluation.status === 'judging' || selectedEvaluation.status === 'running') ? (
+                                    <span className="badge badge-warning">Judging</span>
+                                  ) : selectedEvaluation.judgeId ? (
+                                    <span className="badge badge-neutral">Pending</span>
                                   ) : (
                                     <span className="badge badge-success">Done</span>
                                   )}
@@ -544,6 +594,85 @@ export default function EvaluationsPage() {
             </div>
           </div>
         )}
+
+        {/* Tool Calls Modal */}
+        {selectedToolCalls && (
+          <div className="editor-overlay" onClick={() => setSelectedToolCalls(null)}>
+            <div className="editor-panel tool-calls-modal" onClick={(e) => e.stopPropagation()}>
+              <div className="editor-header">
+                <h2 className="editor-title">Tool Calls ({selectedToolCalls.length})</h2>
+                <button className="btn-icon" onClick={() => setSelectedToolCalls(null)}>✕</button>
+              </div>
+
+              <div className="editor-content">
+                <div className="tool-call-list">
+                  {selectedToolCalls.map((call, index) => (
+                    <div key={call.id} className="tool-call-item">
+                      <div className="tool-call-header">
+                        <div>
+                          <div className="tool-call-name">{index + 1}. {call.toolName}</div>
+                          <div className="tool-call-server">{call.serverName}</div>
+                        </div>
+                        {call.durationMs !== undefined && (
+                          <div className="tool-call-duration">{call.durationMs}ms</div>
+                        )}
+                      </div>
+                      <div className="tool-call-body">
+                        <div className="tool-call-section">
+                          <div className="tool-call-label">Input</div>
+                          <div className="tool-call-content">
+                            {JSON.stringify(call.input, null, 2)}
+                          </div>
+                        </div>
+                        <div className="tool-call-section">
+                          <div className="tool-call-label">
+                            {call.error ? 'Error' : 'Output'}
+                          </div>
+                          <div className={`tool-call-content ${call.error ? 'tool-call-error' : ''}`}>
+                            {call.error || call.output || '(no output)'}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Expected Result Modal */}
+        {selectedExpectedPrompt && (
+          <div className="editor-overlay" onClick={() => setSelectedExpectedPrompt(null)}>
+            <div className="editor-panel expected-result-modal" onClick={(e) => e.stopPropagation()}>
+              <div className="editor-header">
+                <h2 className="editor-title">Expected Result</h2>
+                <button className="btn-icon" onClick={() => setSelectedExpectedPrompt(null)}>✕</button>
+              </div>
+
+              <div className="editor-content">
+                <div className="expected-result-section">
+                  <h4 className="expected-result-label">Prompt</h4>
+                  <div className="expected-result-text">{selectedExpectedPrompt.input}</div>
+                </div>
+
+                {selectedExpectedPrompt.expectedBehavior && (
+                  <div className="expected-result-section">
+                    <h4 className="expected-result-label">Expected Behavior</h4>
+                    <div className="expected-result-text">{selectedExpectedPrompt.expectedBehavior}</div>
+                  </div>
+                )}
+
+                {selectedExpectedPrompt.expectedOutput && (
+                  <div className="expected-result-section">
+                    <h4 className="expected-result-label">Expected Output</h4>
+                    <div className="expected-result-text">{selectedExpectedPrompt.expectedOutput}</div>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
       </>
     );
   }
@@ -565,7 +694,7 @@ export default function EvaluationsPage() {
       <div className="page-content">
         {agents.length === 0 || testSuites.length === 0 ? (
           <div className="empty-state">
-            <div className="empty-state-icon">▶️</div>
+            <Play className="empty-state-icon" size={48} />
             <h2 className="empty-state-title">Not ready yet</h2>
             <p className="empty-state-description">
               {agents.length === 0 && 'Create an agent first. '}
@@ -574,7 +703,7 @@ export default function EvaluationsPage() {
           </div>
         ) : evaluations.length === 0 ? (
           <div className="empty-state">
-            <div className="empty-state-icon">▶️</div>
+            <Play className="empty-state-icon" size={48} />
             <h2 className="empty-state-title">No evaluations yet</h2>
             <p className="empty-state-description">
               Run an evaluation to test an agent against a test suite.
