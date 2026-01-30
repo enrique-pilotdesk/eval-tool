@@ -6,7 +6,9 @@ import { storage } from './main/storage';
 import { evaluationRunner } from './main/evaluationRunner';
 import { playgroundRunner } from './main/playgroundRunner';
 import { mcpClientManager } from './main/mcpClient';
-import type { EntityType, Settings, McpServer } from './shared/types';
+import { workflowDecomposer } from './main/workflowDecomposer';
+import { workflowRunner } from './main/workflowRunner';
+import type { EntityType, Settings, McpServer, Workflow, Agent } from './shared/types';
 
 // Handle creating/removing shortcuts on Windows when installing/uninstalling.
 if (started) {
@@ -258,6 +260,94 @@ function registerIpcHandlers() {
       }
     }
   );
+
+  // Workflow handlers
+  ipcMain.handle('workflow:decompose', async (_event, workflowId: string) => {
+    const workflow = await storage.read<Workflow>('workflows', workflowId);
+    if (!workflow) {
+      throw new Error('Workflow not found');
+    }
+
+    const agent = await storage.read<Agent>('agents', workflow.decompositionAgentId);
+    if (!agent) {
+      throw new Error('Agent not found');
+    }
+
+    const settings = await storage.getSettings();
+
+    // Update status to pending
+    workflow.decompositionStatus = 'pending';
+    await storage.write('workflows', workflow);
+
+    try {
+      const result = await workflowDecomposer.decompose(
+        workflow.originalTask,
+        agent,
+        settings
+      );
+
+      if (result.error) {
+        workflow.decompositionStatus = 'failed';
+        workflow.decompositionError = result.error;
+      } else {
+        workflow.steps = result.steps;
+        workflow.decompositionStatus = 'completed';
+        workflow.decompositionError = undefined;
+      }
+      workflow.updatedAt = new Date().toISOString();
+      await storage.write('workflows', workflow);
+
+      return { success: !result.error, error: result.error, steps: result.steps };
+    } catch (error) {
+      workflow.decompositionStatus = 'failed';
+      workflow.decompositionError = error instanceof Error ? error.message : 'Unknown error';
+      workflow.updatedAt = new Date().toISOString();
+      await storage.write('workflows', workflow);
+      throw error;
+    }
+  });
+
+  ipcMain.handle(
+    'workflow:run',
+    async (_event, executionId: string, options?: { startFromStep?: number }) => {
+      workflowRunner.run(
+        executionId,
+        (progress) => {
+          if (mainWindow && !mainWindow.isDestroyed()) {
+            mainWindow.webContents.send('workflow:progress', progress);
+          }
+        },
+        options
+      );
+    }
+  );
+
+  ipcMain.handle('workflow:stop', async (_event, executionId: string) => {
+    workflowRunner.stop(executionId);
+  });
+
+  ipcMain.handle('workflow:resume', async (_event, executionId: string, userInput: string) => {
+    workflowRunner.resumeWithInput(
+      executionId,
+      userInput,
+      (progress) => {
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          mainWindow.webContents.send('workflow:progress', progress);
+        }
+      }
+    );
+  });
+
+  ipcMain.handle('workflow:skip', async (_event, executionId: string) => {
+    workflowRunner.skipPausedStep(
+      executionId,
+      (progress) => {
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          mainWindow.webContents.send('workflow:progress', progress);
+        }
+      }
+    );
+  });
 }
 
 // This method will be called when Electron has finished

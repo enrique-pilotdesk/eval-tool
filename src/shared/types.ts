@@ -177,7 +177,7 @@ export type IpcChannels =
   | 'evaluation:run'
   | 'evaluation:stop';
 
-export type EntityType = 'agents' | 'testSuites' | 'evaluations' | 'judges' | 'mcpServers' | 'chatSessions';
+export type EntityType = 'agents' | 'testSuites' | 'evaluations' | 'judges' | 'mcpServers' | 'chatSessions' | 'workflows' | 'workflowExecutions';
 
 // MCP Server types
 export interface McpServer {
@@ -239,4 +239,123 @@ export interface ChatMessage {
   tokenUsage?: TokenUsage;
   latencyMs?: number;
   timestamp: string;
+}
+
+// Workflow types for multi-step task execution
+
+export interface Workflow {
+  id: string;
+  name: string;
+  description?: string;
+  originalTask: string;                    // Natural language task
+  decompositionAgentId: string;            // Agent used for decomposition
+  steps: WorkflowStep[];
+  decompositionStatus: 'pending' | 'completed' | 'failed';
+  decompositionError?: string;
+  judgeId?: string;
+  expectedOutcome?: string;
+  tags: string[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface WorkflowStep {
+  id: string;
+  name: string;
+  prompt: string;
+  agentId?: string;                        // Override default agent
+  expectedOutputDescription?: string;
+  outputVariables?: WorkflowVariable[];
+  retryPolicy: StepRetryPolicy;
+  order: number;
+}
+
+export interface WorkflowVariable {
+  name: string;
+  extractionMethod: 'full_output' | 'json_path' | 'regex';
+  extractionPattern?: string;
+}
+
+export interface StepRetryPolicy {
+  mode: 'auto-retry-with-context' | 'pause-and-prompt' | 'skip' | 'fail-fast';
+  maxRetries?: number;
+  retryPromptTemplate?: string;
+}
+
+// Workflow execution tracking
+
+export interface WorkflowExecution {
+  id: string;
+  workflowId: string;
+  name: string;
+  status: 'pending' | 'running' | 'paused' | 'completed' | 'failed';
+  currentStepIndex: number;
+  stepResults: WorkflowStepResult[];
+  context: WorkflowContext;
+  finalOutput?: string;
+  judgeResult?: JudgeResult;
+  startedAt?: string;
+  completedAt?: string;
+  runs?: WorkflowExecutionRun[];
+  createdAt: string;
+}
+
+export interface WorkflowExecutionRun {
+  id: string;
+  stepResults: WorkflowStepResult[];
+  context: WorkflowContext;
+  finalOutput?: string;
+  judgeResult?: JudgeResult;
+  startedAt: string;
+  completedAt: string;
+}
+
+export interface ConversationTurn {
+  role: 'user' | 'assistant';
+  content: string;
+  timestamp: string;
+}
+
+export interface WorkflowStepResult {
+  stepId: string;
+  stepName: string;
+  status: 'pending' | 'running' | 'completed' | 'failed' | 'skipped' | 'paused';
+  resolvedPrompt: string;
+  output: string;
+  extractedVariables: Record<string, string>;
+  toolCalls?: ToolCall[];
+  attemptNumber: number;
+  retryHistory?: StepRetryAttempt[];
+  conversationHistory?: ConversationTurn[];  // Multi-turn conversation within step
+  error?: string;
+  latencyMs: number;
+  tokenUsage?: TokenUsage;
+}
+
+export interface StepRetryAttempt {
+  attemptNumber: number;
+  output: string;
+  error?: string;
+  timestamp: string;
+}
+
+export interface WorkflowContext {
+  variables: Record<string, Record<string, string>>;  // stepId -> varName -> value
+  outputs: Record<string, string>;                     // stepId -> full output
+  userInputs: Record<string, string>;                  // User input during pause
+}
+
+export interface WorkflowProgress {
+  executionId: string;
+  status: 'running' | 'paused' | 'completed' | 'failed';
+  currentStepIndex: number;
+  totalSteps: number;
+  currentStepName: string;
+  stepResults: WorkflowStepResult[];
+  pauseReason?: string;
+  pauseContext?: { stepId: string; error: string; previousAttempts: StepRetryAttempt[] };
+  error?: string;
+  // Streaming support
+  streamingContent?: string;
+  streamingRole?: 'user' | 'assistant';
 }

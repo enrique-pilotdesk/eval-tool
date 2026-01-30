@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron';
-import type { EntityType, Settings, McpServer, McpToolDefinition, ToolCall } from './shared/types';
+import type { EntityType, Settings, McpServer, McpToolDefinition, ToolCall, WorkflowStep, WorkflowProgress } from './shared/types';
 
 // Expose protected methods that allow the renderer process to use
 // ipcRenderer without exposing the entire object
@@ -85,6 +85,28 @@ contextBridge.exposeInMainWorld('electronAPI', {
       };
     },
   },
+
+  // Workflow operations
+  workflow: {
+    decompose: (workflowId: string): Promise<{ success: boolean; error?: string; steps?: WorkflowStep[] }> =>
+      ipcRenderer.invoke('workflow:decompose', workflowId),
+    run: (executionId: string, options?: { startFromStep?: number }): Promise<void> =>
+      ipcRenderer.invoke('workflow:run', executionId, options),
+    stop: (executionId: string): Promise<void> =>
+      ipcRenderer.invoke('workflow:stop', executionId),
+    resume: (executionId: string, userInput: string): Promise<void> =>
+      ipcRenderer.invoke('workflow:resume', executionId, userInput),
+    skip: (executionId: string): Promise<void> =>
+      ipcRenderer.invoke('workflow:skip', executionId),
+    onProgress: (callback: (progress: WorkflowProgress) => void) => {
+      const subscription = (_event: Electron.IpcRendererEvent, progress: WorkflowProgress) =>
+        callback(progress);
+      ipcRenderer.on('workflow:progress', subscription);
+      return () => {
+        ipcRenderer.removeListener('workflow:progress', subscription);
+      };
+    },
+  },
 });
 
 // Type declarations for the exposed API
@@ -126,6 +148,14 @@ export type ElectronAPI = {
       history: Array<{ role: string; content: string }>
     ) => Promise<{ output: string; toolCalls?: ToolCall[] }>;
     onStream: (callback: (data: { type: string; content?: string; toolCall?: ToolCall; done?: boolean }) => void) => () => void;
+  };
+  workflow: {
+    decompose: (workflowId: string) => Promise<{ success: boolean; error?: string; steps?: WorkflowStep[] }>;
+    run: (executionId: string, options?: { startFromStep?: number }) => Promise<void>;
+    stop: (executionId: string) => Promise<void>;
+    resume: (executionId: string, userInput: string) => Promise<void>;
+    skip: (executionId: string) => Promise<void>;
+    onProgress: (callback: (progress: WorkflowProgress) => void) => () => void;
   };
 };
 

@@ -11,6 +11,9 @@ import McpServerEditorPage from './pages/McpServerEditorPage';
 import PlaygroundPage from './pages/PlaygroundPage';
 import SettingsPage from './pages/SettingsPage';
 import PalettePage from './pages/PalettePage';
+import WorkflowsPage from './pages/WorkflowsPage';
+import WorkflowEditorPage from './pages/WorkflowEditorPage';
+import WorkflowExecutionPage from './pages/WorkflowExecutionPage';
 import { useTheme } from './hooks/useTheme';
 
 function App() {
@@ -29,6 +32,9 @@ function App() {
         <Route path="/judges/:id" element={<JudgeEditorPage />} />
         <Route path="/mcp-servers" element={<McpServersPage />} />
         <Route path="/mcp-servers/:id" element={<McpServerEditorPage />} />
+        <Route path="/workflows" element={<WorkflowsPage />} />
+        <Route path="/workflows/:id" element={<WorkflowEditorPage />} />
+        <Route path="/workflow-executions/:id" element={<WorkflowExecutionPage />} />
         <Route path="/playground" element={<PlaygroundPage />} />
         <Route path="/settings" element={<SettingsPage />} />
         <Route path="/palette" element={<PalettePage />} />
