@@ -6,11 +6,12 @@ import type { EntityType, Settings } from '../shared/types';
 const DATA_FOLDER_NAME = 'EvalTool';
 
 export class StorageService {
-  private dataPath: string;
+  private defaultPath: string;  // ~/Documents/EvalTool - fallback location
+  private dataPath: string;      // Current data path (may be customized)
 
   constructor() {
-    // Default to ~/Documents/EvalTool
-    this.dataPath = path.join(app.getPath('documents'), DATA_FOLDER_NAME);
+    this.defaultPath = path.join(app.getPath('documents'), DATA_FOLDER_NAME);
+    this.dataPath = this.defaultPath;
     this.ensureDirectories();
   }
 
@@ -115,14 +116,12 @@ export class StorageService {
     }
   }
 
-  // Settings are stored in a single file
+  // Settings stored in current data path
   private getSettingsPath(): string {
     return path.join(this.dataPath, 'settings.json');
   }
 
   async getSettings(): Promise<Settings> {
-    const filePath = this.getSettingsPath();
-
     const defaultSettings: Settings = {
       dataPath: this.dataPath,
       apiKeys: {},
@@ -139,11 +138,34 @@ export class StorageService {
     };
 
     try {
-      if (!fs.existsSync(filePath)) {
+      // Try current data path first
+      let filePath = this.getSettingsPath();
+      let content: string | null = null;
+
+      if (fs.existsSync(filePath)) {
+        content = fs.readFileSync(filePath, 'utf-8');
+      } else if (this.dataPath !== this.defaultPath) {
+        // If not at default path and no settings found, try default path as fallback
+        const fallbackPath = path.join(this.defaultPath, 'settings.json');
+        if (fs.existsSync(fallbackPath)) {
+          content = fs.readFileSync(fallbackPath, 'utf-8');
+        }
+      }
+
+      if (!content) {
         return defaultSettings;
       }
-      const content = fs.readFileSync(filePath, 'utf-8');
-      return { ...defaultSettings, ...JSON.parse(content) };
+
+      const loadedSettings = { ...defaultSettings, ...JSON.parse(content) };
+
+      // If settings specify a different data path, switch to it
+      if (loadedSettings.dataPath && loadedSettings.dataPath !== this.dataPath) {
+        this.setDataPath(loadedSettings.dataPath);
+        // Update default settings to reflect new path
+        defaultSettings.dataPath = this.dataPath;
+      }
+
+      return loadedSettings;
     } catch (error) {
       console.error('Error reading settings:', error);
       return defaultSettings;

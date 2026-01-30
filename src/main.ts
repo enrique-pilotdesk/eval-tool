@@ -25,6 +25,7 @@ let mainWindow: BrowserWindow | null = null;
 const createWindow = () => {
   // Create the browser window.
   mainWindow = new BrowserWindow({
+    title: 'EvalTool',
     width: 1400,
     height: 900,
     minWidth: 800,
@@ -355,6 +356,12 @@ function registerIpcHandlers() {
 // This method will be called when Electron has finished
 // initialization and is ready to create browser windows.
 app.on('ready', async () => {
+  // Set dock icon on macOS (dev mode only - packaged app uses icon from forge config)
+  if (process.platform === 'darwin' && app.dock && MAIN_WINDOW_VITE_DEV_SERVER_URL) {
+    const iconPath = path.join(__dirname, '../../assets/icons/icon.png');
+    app.dock.setIcon(iconPath);
+  }
+
   // Load settings and sync API keys
   try {
     await settings.load();

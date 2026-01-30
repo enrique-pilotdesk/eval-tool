@@ -1,6 +1,7 @@
 import { NavLink } from 'react-router-dom';
 import type { ReactNode } from 'react';
-import { Bot, ClipboardList, Play, Scale, Settings, FlaskConical, Plug, MessageSquare, Workflow } from 'lucide-react';
+import { Bot, ClipboardList, Play, Scale, Settings, Plug, MessageSquare, Workflow } from 'lucide-react';
+import Logo from './Logo';
 
 interface LayoutProps {
   children: ReactNode;
@@ -24,7 +25,7 @@ export default function Layout({ children }: LayoutProps) {
       <div className="app-body">
         <aside className="sidebar">
           <div className="sidebar-header">
-            <FlaskConical className="sidebar-logo" size={72} strokeWidth={1.5} />
+            <Logo size={72} className="sidebar-logo" />
           </div>
           <nav className="sidebar-nav">
             {navItems.map((item) => (
