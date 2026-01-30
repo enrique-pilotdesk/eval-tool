@@ -4,7 +4,7 @@ export interface Agent {
   id: string;
   name: string;
   description?: string;
-  provider: 'anthropic' | 'openai' | 'custom';
+  provider: 'anthropic' | 'openai' | 'google' | 'custom';
   model: string;
   systemPrompt: string;
   tools: Tool[];
@@ -114,7 +114,7 @@ export interface Judge {
   id: string;
   name: string;
   description?: string;
-  provider: 'anthropic' | 'openai' | 'custom';
+  provider: 'anthropic' | 'openai' | 'google' | 'custom';
   model: string;
   systemPrompt: string;
   scoringMethod: 'binary' | 'numeric' | 'rubric';
@@ -151,11 +151,12 @@ export interface Settings {
 export interface ApiKeys {
   anthropic?: string;
   openai?: string;
+  google?: string;
   custom?: { name: string; key: string; baseUrl: string }[];
 }
 
 export interface DefaultSettings {
-  provider: 'anthropic' | 'openai' | 'custom';
+  provider: 'anthropic' | 'openai' | 'google' | 'custom';
   model: string;
   temperature: number;
   maxTokens: number;

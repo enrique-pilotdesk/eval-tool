@@ -7,11 +7,12 @@ import started from 'electron-squirrel-startup';
 declare const MAIN_WINDOW_VITE_DEV_SERVER_URL: string | undefined;
 declare const MAIN_WINDOW_VITE_NAME: string;
 import { storage } from './main/storage';
-import { evaluationRunner } from './main/evaluationRunner';
-import { playgroundRunner } from './main/playgroundRunner';
+import { evaluationRunner } from './main/evaluations/runner';
+import { playgroundRunner } from './main/playground/runner';
 import { mcpClientManager } from './main/mcpClient';
-import { workflowDecomposer } from './main/workflowDecomposer';
-import { workflowRunner } from './main/workflowRunner';
+import { workflowDecomposer } from './main/workflows/decomposer';
+import { workflowRunner } from './main/workflows/runner';
+import { settings } from './main/settings';
 import type { EntityType, Settings, McpServer, Workflow, Agent } from './shared/types';
 
 // Handle creating/removing shortcuts on Windows when installing/uninstalling.
@@ -77,11 +78,11 @@ function registerIpcHandlers() {
 
   // Settings handlers
   ipcMain.handle('settings:get', async () => {
-    return storage.getSettings();
+    return settings.getOrLoad();
   });
 
-  ipcMain.handle('settings:set', async (_event, settings: Partial<Settings>) => {
-    return storage.setSettings(settings);
+  ipcMain.handle('settings:set', async (_event, newSettings: Partial<Settings>) => {
+    return settings.update(newSettings);
   });
 
   // Evaluation handlers
@@ -277,8 +278,6 @@ function registerIpcHandlers() {
       throw new Error('Agent not found');
     }
 
-    const settings = await storage.getSettings();
-
     // Update status to pending
     workflow.decompositionStatus = 'pending';
     await storage.write('workflows', workflow);
@@ -286,8 +285,7 @@ function registerIpcHandlers() {
     try {
       const result = await workflowDecomposer.decompose(
         workflow.originalTask,
-        agent,
-        settings
+        agent
       );
 
       if (result.error) {
@@ -356,7 +354,14 @@ function registerIpcHandlers() {
 
 // This method will be called when Electron has finished
 // initialization and is ready to create browser windows.
-app.on('ready', () => {
+app.on('ready', async () => {
+  // Load settings and sync API keys
+  try {
+    await settings.load();
+  } catch (error) {
+    console.error('Failed to load settings:', error);
+  }
+
   registerIpcHandlers();
   createWindow();
 });

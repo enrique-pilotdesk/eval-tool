@@ -3,6 +3,7 @@
 export const PROVIDERS = [
   { value: 'anthropic', label: 'Anthropic' },
   { value: 'openai', label: 'OpenAI' },
+  { value: 'google', label: 'Google' },
   { value: 'custom', label: 'Custom' },
 ] as const;
 
@@ -20,6 +21,11 @@ export const MODELS: Record<ProviderType, { value: string; label: string }[]> = 
     { value: 'gpt-4-turbo', label: 'GPT-4 Turbo' },
     { value: 'o1', label: 'o1' },
     { value: 'o1-mini', label: 'o1 Mini' },
+  ],
+  google: [
+    { value: 'gemini-1.5-pro', label: 'Gemini 1.5 Pro' },
+    { value: 'gemini-1.5-flash', label: 'Gemini 1.5 Flash' },
+    { value: 'gemini-2.0-flash-exp', label: 'Gemini 2.0 Flash (Exp)' },
   ],
   custom: [],
 };

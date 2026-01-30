@@ -1,11 +1,14 @@
-import https from 'node:https';
-import type {
-  Agent,
-  Settings,
-  WorkflowStep,
-  StepRetryPolicy,
-  WorkflowVariable,
-} from '../shared/types';
+/**
+ * Workflow Decomposer Module
+ *
+ * Decomposes complex tasks into discrete workflow steps using AI.
+ * Refactored to use AI SDK instead of raw HTTPS calls.
+ */
+
+import { generateText } from 'ai';
+import { getModel, isProviderSupported } from '../ai/provider';
+import type { Agent, WorkflowStep, StepRetryPolicy, WorkflowVariable } from '../../shared/types';
+import type { SupportedProvider } from '../ai/types';
 
 const DEFAULT_RETRY_POLICY: StepRetryPolicy = {
   mode: 'skip',
@@ -81,25 +84,25 @@ Example decomposition:
 Only output valid JSON. Do not include any explanation before or after the JSON.`;
 
 export class WorkflowDecomposer {
-  async decompose(
-    task: string,
-    agent: Agent,
-    settings: Settings
-  ): Promise<DecompositionResult> {
+  async decompose(task: string, agent: Agent): Promise<DecompositionResult> {
     try {
-      const userPrompt = `Decompose this task into executable steps:\n\n${task}`;
-
-      let response: string;
-      if (agent.provider === 'anthropic') {
-        response = await this.callAnthropic(userPrompt, settings.apiKeys.anthropic || '');
-      } else if (agent.provider === 'openai') {
-        response = await this.callOpenAI(userPrompt, settings.apiKeys.openai || '');
-      } else {
+      if (!isProviderSupported(agent.provider)) {
         throw new Error(`Unsupported provider: ${agent.provider}`);
       }
 
+      const model = getModel(agent.provider as SupportedProvider, agent.model);
+      const userPrompt = `Decompose this task into executable steps:\n\n${task}`;
+
+      const result = await generateText({
+        model,
+        system: DECOMPOSITION_SYSTEM_PROMPT,
+        prompt: userPrompt,
+        maxOutputTokens: 4096,
+        temperature: 0.7,
+      });
+
       // Parse the JSON response
-      const parsed = this.parseResponse(response);
+      const parsed = this.parseResponse(result.text);
       if (!parsed.steps || !Array.isArray(parsed.steps)) {
         throw new Error('Invalid response format: expected steps array');
       }
@@ -115,6 +118,7 @@ export class WorkflowDecomposer {
           extractionPattern?: string;
         }>;
       };
+
       const steps: WorkflowStep[] = (parsed.steps as ParsedStep[]).map((step, index) => ({
         id: crypto.randomUUID(),
         name: step.name || `Step ${index + 1}`,
@@ -166,123 +170,6 @@ export class WorkflowDecomposer {
     }
 
     throw new Error('Could not parse decomposition response as JSON');
-  }
-
-  private callAnthropic(userPrompt: string, apiKey: string): Promise<string> {
-    return new Promise((resolve, reject) => {
-      if (!apiKey) {
-        reject(new Error('Anthropic API key not configured'));
-        return;
-      }
-
-      const postData = JSON.stringify({
-        model: 'claude-sonnet-4-20250514',
-        max_tokens: 4096,
-        system: DECOMPOSITION_SYSTEM_PROMPT,
-        messages: [{ role: 'user', content: userPrompt }],
-      });
-
-      const req = https.request(
-        {
-          hostname: 'api.anthropic.com',
-          port: 443,
-          path: '/v1/messages',
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'Content-Length': Buffer.byteLength(postData),
-            'x-api-key': apiKey,
-            'anthropic-version': '2023-06-01',
-          },
-        },
-        (res) => {
-          let data = '';
-          res.on('data', (chunk) => {
-            data += chunk;
-          });
-          res.on('end', () => {
-            try {
-              const parsed = JSON.parse(data);
-              if (res.statusCode === 200) {
-                const textContent = parsed.content?.find(
-                  (c: { type: string }) => c.type === 'text'
-                );
-                resolve(textContent?.text || '');
-              } else {
-                reject(new Error(parsed.error?.message || `HTTP ${res.statusCode}`));
-              }
-            } catch {
-              reject(new Error(`Failed to parse response: ${data}`));
-            }
-          });
-        }
-      );
-
-      req.on('error', (e) => {
-        reject(new Error(e.message));
-      });
-
-      req.write(postData);
-      req.end();
-    });
-  }
-
-  private callOpenAI(userPrompt: string, apiKey: string): Promise<string> {
-    return new Promise((resolve, reject) => {
-      if (!apiKey) {
-        reject(new Error('OpenAI API key not configured'));
-        return;
-      }
-
-      const postData = JSON.stringify({
-        model: 'gpt-4o',
-        messages: [
-          { role: 'system', content: DECOMPOSITION_SYSTEM_PROMPT },
-          { role: 'user', content: userPrompt },
-        ],
-        temperature: 0.7,
-        max_tokens: 4096,
-      });
-
-      const req = https.request(
-        {
-          hostname: 'api.openai.com',
-          port: 443,
-          path: '/v1/chat/completions',
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'Content-Length': Buffer.byteLength(postData),
-            Authorization: `Bearer ${apiKey}`,
-          },
-        },
-        (res) => {
-          let data = '';
-          res.on('data', (chunk) => {
-            data += chunk;
-          });
-          res.on('end', () => {
-            try {
-              const parsed = JSON.parse(data);
-              if (res.statusCode === 200) {
-                resolve(parsed.choices?.[0]?.message?.content || '');
-              } else {
-                reject(new Error(parsed.error?.message || `HTTP ${res.statusCode}`));
-              }
-            } catch {
-              reject(new Error(`Failed to parse response: ${data}`));
-            }
-          });
-        }
-      );
-
-      req.on('error', (e) => {
-        reject(new Error(e.message));
-      });
-
-      req.write(postData);
-      req.end();
-    });
   }
 }
 

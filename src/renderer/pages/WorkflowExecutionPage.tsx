@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { ArrowLeft, Play, Square, SkipForward, Check, Clock, AlertCircle, Pause, Loader2, Wrench, ChevronDown, ChevronRight } from 'lucide-react';
+import { ArrowLeft, Play, Square, SkipForward, Check, Clock, AlertCircle, Pause, Loader2, Wrench, ChevronDown, ChevronRight, Braces } from 'lucide-react';
 import { Badge, Button, Modal, Select } from '../components/ui';
 import type { WorkflowExecution, Workflow, WorkflowProgress, WorkflowStepResult, ToolCall, ConversationTurn, WorkflowContext, JudgeResult } from '@shared/types';
 
@@ -505,6 +505,30 @@ export default function WorkflowExecutionPage() {
               </Badge>
             </div>
           )}
+
+          {/* Context Variables */}
+          {selectedRun?.context?.variables && Object.keys(selectedRun.context.variables).length > 0 && (
+            <div className="context-variables-summary">
+              <h4>
+                <Braces size={14} />
+                Context Variables
+              </h4>
+              <div className="context-variables-list">
+                {Object.entries(selectedRun.context.variables).map(([stepId, vars]) => {
+                  const step = workflow.steps.find(s => s.id === stepId);
+                  const stepName = step?.name || stepId;
+                  return Object.entries(vars).map(([varName, value]) => (
+                    <div key={`${stepId}-${varName}`} className="context-variable-item">
+                      <span className="context-variable-name">{stepName}.{varName}</span>
+                      <span className="context-variable-value" title={value}>
+                        {value.length > 100 ? value.substring(0, 100) + '...' : value}
+                      </span>
+                    </div>
+                  ));
+                })}
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Right Panel - Conversation Log */}
@@ -565,6 +589,32 @@ export default function WorkflowExecutionPage() {
                       {/* Collapsible content */}
                       {isExpanded && (
                         <div className="step-accordion-content">
+                          {/* Extracted variables for this step */}
+                          {(() => {
+                            const stepResult = displayStepResults[stepIndex];
+                            if (stepResult?.extractedVariables && Object.keys(stepResult.extractedVariables).length > 0) {
+                              return (
+                                <div className="step-extracted-variables">
+                                  <div className="step-extracted-header">
+                                    <Braces size={12} />
+                                    <span>Extracted Variables</span>
+                                  </div>
+                                  <div className="step-extracted-list">
+                                    {Object.entries(stepResult.extractedVariables).map(([name, value]) => (
+                                      <div key={name} className="step-extracted-item">
+                                        <span className="step-extracted-name">{name}</span>
+                                        <span className="step-extracted-value" title={value}>
+                                          {value.length > 200 ? value.substring(0, 200) + '...' : value}
+                                        </span>
+                                      </div>
+                                    ))}
+                                  </div>
+                                </div>
+                              );
+                            }
+                            return null;
+                          })()}
+
                           {contentEntries.map((entry, entryIndex) => {
                             if (entry.type === 'tool-call' && entry.toolCall) {
                               const toolCall = entry.toolCall;

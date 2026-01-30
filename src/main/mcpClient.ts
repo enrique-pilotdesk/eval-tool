@@ -3,6 +3,24 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import type { McpServer, McpToolDefinition } from '../shared/types';
 
 const TOOL_CALL_TIMEOUT = 30000; // 30 seconds
+const MAX_RETRIES = 2;
+
+// Errors that indicate a connection issue worth retrying
+const CONNECTION_ERROR_PATTERNS = [
+  'terminated',
+  'connection closed',
+  'socket hang up',
+  'ECONNRESET',
+  'ECONNREFUSED',
+  'fetch failed',
+];
+
+function isConnectionError(error: string): boolean {
+  const lowerError = error.toLowerCase();
+  return CONNECTION_ERROR_PATTERNS.some((pattern) =>
+    lowerError.includes(pattern.toLowerCase())
+  );
+}
 
 interface McpConnection {
   client: Client;
@@ -43,9 +61,24 @@ export class McpClientManager {
   async disconnect(serverId: string): Promise<void> {
     const connection = this.connections.get(serverId);
     if (connection) {
-      await connection.client.close();
+      try {
+        await connection.client.close();
+      } catch {
+        // Ignore close errors during disconnect
+      }
       this.connections.delete(serverId);
     }
+  }
+
+  async reconnect(serverId: string): Promise<void> {
+    const connection = this.connections.get(serverId);
+    if (!connection) {
+      throw new Error(`No connection found for server ${serverId}`);
+    }
+
+    const server = connection.server;
+    await this.disconnect(serverId);
+    await this.connect(server);
   }
 
   async disconnectAll(): Promise<void> {
@@ -90,75 +123,118 @@ export class McpClientManager {
     toolName: string,
     args: Record<string, unknown>
   ): Promise<{ output: string; error?: string; durationMs: number }> {
-    const connection = this.connections.get(serverId);
-    if (!connection) {
-      throw new Error(`Not connected to server ${serverId}`);
-    }
-
     const startTime = Date.now();
+    let lastError: string = 'Unknown error';
 
-    try {
-      const result = await Promise.race([
-        connection.client.callTool({ name: toolName, arguments: args }),
-        new Promise<never>((_, reject) =>
-          setTimeout(() => reject(new Error('Tool call timeout')), TOOL_CALL_TIMEOUT)
-        ),
-      ]);
+    for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
+      const connection = this.connections.get(serverId);
+      if (!connection) {
+        throw new Error(`Not connected to server ${serverId}`);
+      }
 
-      const durationMs = Date.now() - startTime;
+      try {
+        const result = await Promise.race([
+          connection.client.callTool({ name: toolName, arguments: args }),
+          new Promise<never>((_, reject) =>
+            setTimeout(() => reject(new Error('Tool call timeout')), TOOL_CALL_TIMEOUT)
+          ),
+        ]);
 
-      // Extract content from result
-      let output = '';
+        const durationMs = Date.now() - startTime;
 
-      // Check for structuredContent first (tools with output schemas)
-      const anyResult = result as Record<string, unknown>;
-      if (anyResult.structuredContent) {
-        output = typeof anyResult.structuredContent === 'string'
-          ? anyResult.structuredContent
-          : JSON.stringify(anyResult.structuredContent, null, 2);
-      } else if (result.content && Array.isArray(result.content)) {
-        const parts: string[] = [];
-        for (const item of result.content) {
-          if (item.type === 'text' && typeof item.text === 'string') {
-            parts.push(item.text);
-          } else if (item.type === 'image') {
-            parts.push('[Image data]');
-          } else if (item.type === 'resource') {
-            parts.push(`[Resource: ${item.resource?.uri || 'unknown'}]`);
-          } else {
-            // Fallback: stringify unknown content types
-            parts.push(JSON.stringify(item));
+        // Extract content from result
+        let output = '';
+
+        // Check for structuredContent first (tools with output schemas)
+        const anyResult = result as Record<string, unknown>;
+        if (anyResult.structuredContent) {
+          output = typeof anyResult.structuredContent === 'string'
+            ? anyResult.structuredContent
+            : JSON.stringify(anyResult.structuredContent, null, 2);
+        } else if (result.content && Array.isArray(result.content)) {
+          const parts: string[] = [];
+          for (const item of result.content) {
+            if (item.type === 'text' && typeof item.text === 'string') {
+              parts.push(item.text);
+            } else if (item.type === 'image') {
+              parts.push('[Image data]');
+            } else if (item.type === 'resource') {
+              parts.push(`[Resource: ${item.resource?.uri || 'unknown'}]`);
+            } else {
+              // Fallback: stringify unknown content types
+              parts.push(JSON.stringify(item));
+            }
+          }
+          output = parts.join('\n');
+        } else if (result.content) {
+          // If content is not an array, stringify it
+          output = typeof result.content === 'string'
+            ? result.content
+            : JSON.stringify(result.content, null, 2);
+        } else {
+          // Last resort: check if there's anything else in the result we can show
+          const rest = Object.fromEntries(
+            Object.entries(anyResult).filter(([key]) => key !== 'isError')
+          );
+          if (Object.keys(rest).length > 0) {
+            output = JSON.stringify(rest, null, 2);
           }
         }
-        output = parts.join('\n');
-      } else if (result.content) {
-        // If content is not an array, stringify it
-        output = typeof result.content === 'string'
-          ? result.content
-          : JSON.stringify(result.content, null, 2);
-      } else {
-        // Last resort: check if there's anything else in the result we can show
-        const rest = Object.fromEntries(
-          Object.entries(anyResult).filter(([key]) => key !== 'isError')
-        );
-        if (Object.keys(rest).length > 0) {
-          output = JSON.stringify(rest, null, 2);
+
+        if (result.isError) {
+          const errorMsg = output || 'Tool call failed';
+
+          // Check if this is a connection error worth retrying
+          if (isConnectionError(errorMsg) && attempt < MAX_RETRIES) {
+            console.log(
+              `Connection error "${errorMsg}" on attempt ${attempt + 1}, reconnecting...`
+            );
+            lastError = errorMsg;
+            try {
+              await this.reconnect(serverId);
+            } catch (reconnectError) {
+              console.error('Reconnect failed:', reconnectError);
+            }
+            continue;
+          }
+
+          return { output: '', error: errorMsg, durationMs };
         }
-      }
 
-      if (result.isError) {
-        return { output: '', error: output || 'Tool call failed', durationMs };
-      }
+        return { output: output || '(empty response)', durationMs };
+      } catch (error) {
+        const errorMsg = error instanceof Error ? error.message : 'Unknown error';
+        lastError = errorMsg;
 
-      return { output: output || '(empty response)', durationMs };
-    } catch (error) {
-      const durationMs = Date.now() - startTime;
-      return {
-        output: '',
-        error: error instanceof Error ? error.message : 'Unknown error',
-        durationMs,
-      };
+        // Check if this is a connection error worth retrying
+        if (isConnectionError(errorMsg) && attempt < MAX_RETRIES) {
+          console.log(
+            `Connection error "${errorMsg}" on attempt ${attempt + 1}, reconnecting...`
+          );
+          try {
+            await this.reconnect(serverId);
+          } catch (reconnectError) {
+            console.error('Reconnect failed:', reconnectError);
+          }
+          continue;
+        }
+
+        const durationMs = Date.now() - startTime;
+        return {
+          output: '',
+          error: errorMsg,
+          durationMs,
+        };
+      }
     }
+
+    // All retries exhausted
+    const durationMs = Date.now() - startTime;
+    return {
+      output: '',
+      error: `${lastError} (after ${MAX_RETRIES + 1} attempts)`,
+      durationMs,
+    };
   }
 
   isConnected(serverId: string): boolean {
