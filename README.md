@@ -72,10 +72,14 @@ src/
 
 ## Data Storage
 
-All data is stored locally as JSON files in `~/Documents/EvalTool/`:
+All data is stored locally as JSON files. Default location:
+
+- **macOS**: `~/Library/Application Support/EvalTool/`
+- **Windows**: `%APPDATA%/EvalTool/`
+- **Linux**: `~/.config/EvalTool/`
 
 ```
-~/Documents/EvalTool/
+EvalTool/
 ├── agents/              # Agent configurations
 ├── test-suites/         # Test prompt collections
 ├── evaluations/         # Evaluation results
@@ -83,8 +87,11 @@ All data is stored locally as JSON files in `~/Documents/EvalTool/`:
 ├── workflows/           # Workflow definitions
 ├── workflowExecutions/  # Workflow run history
 ├── mcpServers/          # MCP server configs
-└── chatSessions/        # Playground sessions
+├── chatSessions/        # Playground sessions
+└── settings.json        # App settings
 ```
+
+You can change the data location in Settings.
 
 ## Documentation
 

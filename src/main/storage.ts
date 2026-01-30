@@ -3,14 +3,14 @@ import * as fs from 'fs';
 import * as path from 'path';
 import type { EntityType, Settings } from '../shared/types';
 
-const DATA_FOLDER_NAME = 'EvalTool';
-
 export class StorageService {
-  private defaultPath: string;  // ~/Documents/EvalTool - fallback location
+  private defaultPath: string;  // App's data folder - no permissions needed
   private dataPath: string;      // Current data path (may be customized)
 
   constructor() {
-    this.defaultPath = path.join(app.getPath('documents'), DATA_FOLDER_NAME);
+    // Use app's userData folder (~/Library/Application Support/EvalTool on macOS)
+    // This doesn't require special permissions unlike ~/Documents
+    this.defaultPath = app.getPath('userData');
     this.dataPath = this.defaultPath;
     this.ensureDirectories();
   }
