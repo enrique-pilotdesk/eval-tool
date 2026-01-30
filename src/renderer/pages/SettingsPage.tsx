@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
-import Select from '../components/Select';
 import type { Settings } from '@shared/types';
 import { PROVIDERS, MODELS, getDefaultModel, type ProviderType } from '@shared/config';
+import { Button, Card, PasswordInput, Select } from '../components/ui';
 
 type TestStatus = 'idle' | 'testing' | 'success' | 'error';
 
@@ -12,8 +12,6 @@ export default function SettingsPage() {
   const [anthropicTestError, setAnthropicTestError] = useState<string>('');
   const [openaiTestStatus, setOpenaiTestStatus] = useState<TestStatus>('idle');
   const [openaiTestError, setOpenaiTestError] = useState<string>('');
-  const [showAnthropicKey, setShowAnthropicKey] = useState(false);
-  const [showOpenaiKey, setShowOpenaiKey] = useState(false);
 
   useEffect(() => {
     loadSettings();
@@ -116,11 +114,11 @@ export default function SettingsPage() {
         <h1 className="page-title">Settings</h1>
       </header>
       <div className="page-content">
-        <div className="card" style={{ marginBottom: '16px' }}>
-          <h2 className="card-title">Data Storage</h2>
-          <p className="card-description" style={{ marginBottom: '12px' }}>
+        <Card style={{ marginBottom: '16px' }}>
+          <Card.Title>Data Storage</Card.Title>
+          <Card.Description style={{ marginBottom: '12px' }}>
             Location where EvalTool stores agents, test suites, and evaluations.
-          </p>
+          </Card.Description>
           <div className="form-group">
             <label className="form-label">Data Path</label>
             <div className="input-with-button">
@@ -130,56 +128,31 @@ export default function SettingsPage() {
                 value={settings.dataPath}
                 readOnly
               />
-              <button className="btn btn-secondary" onClick={selectDataFolder}>
+              <Button variant="secondary" onClick={selectDataFolder}>
                 Browse...
-              </button>
+              </Button>
             </div>
           </div>
-        </div>
+        </Card>
 
-        <div className="card" style={{ marginBottom: '16px' }}>
-          <h2 className="card-title">API Keys</h2>
-          <p className="card-description" style={{ marginBottom: '12px' }}>
+        <Card style={{ marginBottom: '16px' }}>
+          <Card.Title>API Keys</Card.Title>
+          <Card.Description style={{ marginBottom: '12px' }}>
             Configure API keys for different providers.
-          </p>
+          </Card.Description>
           <div className="form-group">
             <label className="form-label">Anthropic API Key</label>
             <div className="input-with-button">
-              <div className="input-with-eye">
-                <input
-                  type={showAnthropicKey ? 'text' : 'password'}
-                  className="form-input"
-                  placeholder="sk-ant-..."
-                  value={settings.apiKeys.anthropic || ''}
-                  onChange={(e) => {
-                    setAnthropicTestStatus('idle');
-                    updateSettings({
-                      apiKeys: { ...settings.apiKeys, anthropic: e.target.value },
-                    });
-                  }}
-                />
-                <button
-                  type="button"
-                  className="btn-eye"
-                  onClick={() => setShowAnthropicKey(!showAnthropicKey)}
-                  title={showAnthropicKey ? 'Hide API key' : 'Show API key'}
-                >
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    {showAnthropicKey ? (
-                      <>
-                        <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94" />
-                        <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19" />
-                        <line x1="1" y1="1" x2="23" y2="23" />
-                      </>
-                    ) : (
-                      <>
-                        <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
-                        <circle cx="12" cy="12" r="3" />
-                      </>
-                    )}
-                  </svg>
-                </button>
-              </div>
+              <PasswordInput
+                placeholder="sk-ant-..."
+                value={settings.apiKeys.anthropic || ''}
+                onChange={(e) => {
+                  setAnthropicTestStatus('idle');
+                  updateSettings({
+                    apiKeys: { ...settings.apiKeys, anthropic: e.target.value },
+                  });
+                }}
+              />
               <button
                 className={getTestButtonClass(anthropicTestStatus)}
                 onClick={testAnthropicKey}
@@ -195,41 +168,16 @@ export default function SettingsPage() {
           <div className="form-group">
             <label className="form-label">OpenAI API Key</label>
             <div className="input-with-button">
-              <div className="input-with-eye">
-                <input
-                  type={showOpenaiKey ? 'text' : 'password'}
-                  className="form-input"
-                  placeholder="sk-..."
-                  value={settings.apiKeys.openai || ''}
-                  onChange={(e) => {
-                    setOpenaiTestStatus('idle');
-                    updateSettings({
-                      apiKeys: { ...settings.apiKeys, openai: e.target.value },
-                    });
-                  }}
-                />
-                <button
-                  type="button"
-                  className="btn-eye"
-                  onClick={() => setShowOpenaiKey(!showOpenaiKey)}
-                  title={showOpenaiKey ? 'Hide API key' : 'Show API key'}
-                >
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                    {showOpenaiKey ? (
-                      <>
-                        <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94" />
-                        <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19" />
-                        <line x1="1" y1="1" x2="23" y2="23" />
-                      </>
-                    ) : (
-                      <>
-                        <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
-                        <circle cx="12" cy="12" r="3" />
-                      </>
-                    )}
-                  </svg>
-                </button>
-              </div>
+              <PasswordInput
+                placeholder="sk-..."
+                value={settings.apiKeys.openai || ''}
+                onChange={(e) => {
+                  setOpenaiTestStatus('idle');
+                  updateSettings({
+                    apiKeys: { ...settings.apiKeys, openai: e.target.value },
+                  });
+                }}
+              />
               <button
                 className={getTestButtonClass(openaiTestStatus)}
                 onClick={testOpenAIKey}
@@ -242,13 +190,13 @@ export default function SettingsPage() {
               <p className="form-error">{openaiTestError}</p>
             )}
           </div>
-        </div>
+        </Card>
 
-        <div className="card" style={{ marginBottom: '16px' }}>
-          <h2 className="card-title">Defaults</h2>
-          <p className="card-description" style={{ marginBottom: '12px' }}>
+        <Card style={{ marginBottom: '16px' }}>
+          <Card.Title>Defaults</Card.Title>
+          <Card.Description style={{ marginBottom: '12px' }}>
             Default settings for new agents.
-          </p>
+          </Card.Description>
           <div className="form-group">
             <label className="form-label">Default Provider</label>
             <Select
@@ -321,13 +269,13 @@ export default function SettingsPage() {
               Controls randomness: 0 = focused and deterministic, 1 = creative and varied.
             </p>
           </div>
-        </div>
+        </Card>
 
-        <div className="card">
-          <h2 className="card-title">Appearance</h2>
-          <p className="card-description" style={{ marginBottom: '12px' }}>
+        <Card>
+          <Card.Title>Appearance</Card.Title>
+          <Card.Description style={{ marginBottom: '12px' }}>
             Customize how EvalTool looks.
-          </p>
+          </Card.Description>
           <div className="form-group">
             <label className="form-label">Theme</label>
             <Select
@@ -348,7 +296,7 @@ export default function SettingsPage() {
               <option value="dark">Dark</option>
             </Select>
           </div>
-        </div>
+        </Card>
       </div>
     </>
   );

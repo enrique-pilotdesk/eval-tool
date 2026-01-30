@@ -549,7 +549,7 @@ class EvaluationRunner {
         (block: { type: string }) => block.type === 'text'
       );
       if (textBlocks.length > 0) {
-        finalOutput = textBlocks.map((b: { text: string }) => b.text).join('\n');
+        finalOutput = textBlocks.map((b: { text?: string }) => b.text || '').join('\n');
       }
 
       // If no tool use, we're done
@@ -564,12 +564,14 @@ class EvaluationRunner {
       const toolResults: Array<{ type: 'tool_result'; tool_use_id: string; content: string }> = [];
 
       for (const toolUse of toolUseBlocks) {
-        const serverId = toolToServer.get(toolUse.name);
+        const toolName = toolUse.name || 'unknown';
+        const toolId = toolUse.id || crypto.randomUUID();
+        const serverId = toolToServer.get(toolName);
         const server = serverId ? serverMap.get(serverId) : undefined;
 
         const toolCall: ToolCall = {
           id: crypto.randomUUID(),
-          toolName: toolUse.name,
+          toolName,
           serverId: serverId || 'unknown',
           serverName: server?.name || 'Unknown Server',
           input: toolUse.input as Record<string, unknown>,
@@ -578,7 +580,7 @@ class EvaluationRunner {
         if (serverId) {
           const result = await mcpClientManager.callTool(
             serverId,
-            toolUse.name,
+            toolName,
             toolUse.input as Record<string, unknown>
           );
           toolCall.output = result.output;
@@ -587,14 +589,14 @@ class EvaluationRunner {
 
           toolResults.push({
             type: 'tool_result',
-            tool_use_id: toolUse.id,
+            tool_use_id: toolId,
             content: result.error || result.output,
           });
         } else {
           toolCall.error = 'Server not found';
           toolResults.push({
             type: 'tool_result',
-            tool_use_id: toolUse.id,
+            tool_use_id: toolId,
             content: 'Error: Server not found',
           });
         }
@@ -757,7 +759,7 @@ class EvaluationRunner {
       }
 
       // Add assistant message to conversation
-      messages.push(assistantMessage);
+      messages.push({ role: 'assistant', ...assistantMessage });
 
       // Execute each tool and add results
       for (const toolCall of assistantMessage.tool_calls) {

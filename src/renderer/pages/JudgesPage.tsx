@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Scale } from 'lucide-react';
 import type { Judge } from '@shared/types';
+import { Badge, Button, EmptyState } from '../components/ui';
 
 export default function JudgesPage() {
   const navigate = useNavigate();
@@ -59,23 +60,23 @@ export default function JudgesPage() {
       <header className="page-header">
         <h1 className="page-title">Judges</h1>
         <div className="page-actions">
-          <button className="btn btn-primary" onClick={handleCreate}>
+          <Button variant="primary" onClick={handleCreate}>
             + New Judge
-          </button>
+          </Button>
         </div>
       </header>
       <div className="page-content">
         {judges.length === 0 ? (
-          <div className="empty-state">
-            <Scale className="empty-state-icon" size={48} />
-            <h2 className="empty-state-title">No judges yet</h2>
-            <p className="empty-state-description">
-              Create a judge to automatically evaluate agent responses.
-            </p>
-            <button className="btn btn-primary" onClick={handleCreate}>
-              + Create Judge
-            </button>
-          </div>
+          <EmptyState
+            icon={<Scale size={48} />}
+            title="No judges yet"
+            description="Create a judge to automatically evaluate agent responses."
+            action={
+              <Button variant="primary" onClick={handleCreate}>
+                + Create Judge
+              </Button>
+            }
+          />
         ) : (
           <div className="list">
             {judges.map((judge) => (
@@ -91,9 +92,9 @@ export default function JudgesPage() {
                     {judge.description && ` — ${judge.description}`}
                   </div>
                 </div>
-                <span className="badge badge-neutral">
+                <Badge variant="neutral">
                   {getScoringLabel(judge.scoringMethod)}
-                </span>
+                </Badge>
               </div>
             ))}
           </div>

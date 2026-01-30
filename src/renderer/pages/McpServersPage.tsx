@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Plug } from 'lucide-react';
 import type { McpServer } from '@shared/types';
+import { Badge, Button, EmptyState } from '../components/ui';
 
 export default function McpServersPage() {
   const navigate = useNavigate();
@@ -37,12 +38,12 @@ export default function McpServersPage() {
 
   function getStatusBadge(server: McpServer) {
     if (!server.enabled) {
-      return <span className="badge badge-neutral">Disabled</span>;
+      return <Badge variant="neutral">Disabled</Badge>;
     }
     if (server.lastConnected) {
-      return <span className="badge badge-success">Connected</span>;
+      return <Badge variant="success">Connected</Badge>;
     }
-    return <span className="badge badge-warning">Not tested</span>;
+    return <Badge variant="warning">Not tested</Badge>;
   }
 
   if (loading) {
@@ -63,23 +64,23 @@ export default function McpServersPage() {
       <header className="page-header">
         <h1 className="page-title">MCP Servers</h1>
         <div className="page-actions">
-          <button className="btn btn-primary" onClick={handleCreate}>
+          <Button variant="primary" onClick={handleCreate}>
             + New Server
-          </button>
+          </Button>
         </div>
       </header>
       <div className="page-content">
         {servers.length === 0 ? (
-          <div className="empty-state">
-            <Plug className="empty-state-icon" size={48} />
-            <h2 className="empty-state-title">No MCP servers</h2>
-            <p className="empty-state-description">
-              Add MCP (Model Context Protocol) servers to give your agents access to external tools.
-            </p>
-            <button className="btn btn-primary" onClick={handleCreate}>
-              + Add Server
-            </button>
-          </div>
+          <EmptyState
+            icon={<Plug size={48} />}
+            title="No MCP servers"
+            description="Add MCP (Model Context Protocol) servers to give your agents access to external tools."
+            action={
+              <Button variant="primary" onClick={handleCreate}>
+                + Add Server
+              </Button>
+            }
+          />
         ) : (
           <div className="list">
             {servers.map((server) => (

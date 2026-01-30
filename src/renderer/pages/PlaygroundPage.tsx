@@ -4,7 +4,7 @@ import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { Prism as SyntaxHighlighter } from 'react-syntax-highlighter';
 import { oneDark } from 'react-syntax-highlighter/dist/esm/styles/prism';
-import Select from '../components/Select';
+import { Button, EmptyState, Select } from '../components/ui';
 import type { Agent, ToolCall, ChatSession, ChatMessage, TokenUsage } from '@shared/types';
 
 interface Message {
@@ -89,8 +89,9 @@ export default function PlaygroundPage() {
           )
         );
       } else if (data.type === 'tool_end' && data.toolCall) {
+        const updatedToolCall = data.toolCall;
         streamingToolCallsRef.current = streamingToolCallsRef.current.map((tc) =>
-          tc.id === data.toolCall!.id ? data.toolCall! : tc
+          tc.id === updatedToolCall.id ? updatedToolCall : tc
         );
         setMessages((prev) =>
           prev.map((msg) =>
@@ -314,21 +315,23 @@ export default function PlaygroundPage() {
               </option>
             ))}
           </Select>
-          <button
-            className="btn btn-primary btn-compact"
+          <Button
+            variant="primary"
+            className="btn-compact"
             onClick={handleNewSession}
             disabled={!selectedAgentId}
           >
             <Plus size={16} />
             New
-          </button>
-          <button
-            className="btn btn-secondary btn-icon-only"
+          </Button>
+          <Button
+            variant="secondary"
+            icon
             onClick={() => setIsDrawerOpen(!isDrawerOpen)}
             title={isDrawerOpen ? 'Hide history' : 'Show history'}
           >
             {isDrawerOpen ? <PanelRightClose size={18} /> : <PanelRightOpen size={18} />}
-          </button>
+          </Button>
         </div>
       </header>
 
@@ -337,14 +340,11 @@ export default function PlaygroundPage() {
           {/* Main chat area */}
           <div className="playground-main">
             {!currentSession ? (
-              <div className="empty-state">
-                <MessageSquare size={48} className="empty-state-icon" />
-                <h2 className="empty-state-title">Start a conversation</h2>
-                <p className="empty-state-description">
-                  Select an agent and click "New Chat" to start a conversation,
-                  or select a previous chat from the sidebar.
-                </p>
-              </div>
+              <EmptyState
+                icon={<MessageSquare size={48} />}
+                title="Start a conversation"
+                description="Select an agent and click &quot;New Chat&quot; to start a conversation, or select a previous chat from the sidebar."
+              />
             ) : (
               <>
                 <div className="playground-messages">

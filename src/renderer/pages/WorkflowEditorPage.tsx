@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { ArrowLeft, GripVertical, ChevronDown, ChevronUp, Play, Loader2, Plus, Trash2, Clock, Check, AlertCircle, Pause, ExternalLink } from 'lucide-react';
 import type { Workflow, WorkflowStep, WorkflowExecution, Agent, Judge, StepRetryPolicy, WorkflowVariable } from '@shared/types';
-import Select from '../components/Select';
+import { Badge, Button, Select } from '../components/ui';
 
 const RETRY_MODES = [
   { value: 'skip', label: 'Skip (Recommended)', description: 'Skip step on error, continue workflow' },
@@ -337,10 +337,10 @@ export default function WorkflowEditorPage() {
       <>
         <header className="page-header">
           <div className="page-header-left">
-            <button className="btn btn-secondary btn-back" onClick={handleCancel}>
+            <Button variant="secondary" className="btn-back" onClick={handleCancel}>
               <ArrowLeft size={16} />
               Back
-            </button>
+            </Button>
             <h1 className="page-title">Loading...</h1>
           </div>
         </header>
@@ -355,27 +355,27 @@ export default function WorkflowEditorPage() {
     <>
       <header className="page-header">
         <div className="page-header-left">
-          <button className="btn btn-secondary btn-back" onClick={handleCancel}>
+          <Button variant="secondary" className="btn-back" onClick={handleCancel}>
             <ArrowLeft size={16} />
             Back
-          </button>
+          </Button>
           <h1 className="page-title">{isNew ? 'New Workflow' : 'Edit Workflow'}</h1>
         </div>
         <div className="page-actions">
           {!isNew && existingWorkflow && steps.length > 0 && (
-            <button className="btn btn-success" onClick={handleCreateExecution}>
+            <Button variant="success" onClick={handleCreateExecution}>
               <Play size={16} />
               Run
-            </button>
+            </Button>
           )}
           {!isNew && existingWorkflow && (
-            <button className="btn btn-danger" onClick={handleDelete}>
+            <Button variant="danger" onClick={handleDelete}>
               Delete
-            </button>
+            </Button>
           )}
-          <button className="btn btn-primary" onClick={handleSave}>
+          <Button variant="primary" onClick={handleSave}>
             Save
-          </button>
+          </Button>
         </div>
       </header>
       <div className="page-content">
@@ -437,8 +437,8 @@ export default function WorkflowEditorPage() {
                 <p className="form-hint">This agent will decompose the task and execute steps (unless overridden per step)</p>
               </div>
               <div className="form-group form-group-button">
-                <button
-                  className="btn btn-secondary"
+                <Button
+                  variant="secondary"
                   onClick={handleDecompose}
                   disabled={!originalTask.trim() || !decompositionAgentId || decomposing}
                 >
@@ -450,7 +450,7 @@ export default function WorkflowEditorPage() {
                   ) : (
                     'Decompose Task'
                   )}
-                </button>
+                </Button>
               </div>
             </div>
           </div>
@@ -459,10 +459,10 @@ export default function WorkflowEditorPage() {
           <div className="form-section">
             <div className="section-header">
               <h3 className="section-title">Steps ({steps.length})</h3>
-              <button className="btn btn-secondary btn-sm" onClick={addStep}>
+              <Button variant="secondary" size="sm" onClick={addStep}>
                 <Plus size={14} />
                 Add Step
-              </button>
+              </Button>
             </div>
 
             {steps.length === 0 ? (
@@ -487,8 +487,8 @@ export default function WorkflowEditorPage() {
                       <span className="step-number">{index + 1}</span>
                       <span className="step-name">{step.name || 'Untitled Step'}</span>
                       <div className="step-header-actions">
-                        <button
-                          className="btn-icon"
+                        <Button
+                          icon
                           onClick={(e) => {
                             e.stopPropagation();
                             removeStep(step.id);
@@ -496,7 +496,7 @@ export default function WorkflowEditorPage() {
                           title="Remove step"
                         >
                           <Trash2 size={14} />
-                        </button>
+                        </Button>
                         {expandedSteps.has(step.id) ? (
                           <ChevronUp size={18} />
                         ) : (
@@ -593,13 +593,14 @@ export default function WorkflowEditorPage() {
                         <div className="form-group">
                           <div className="output-vars-header">
                             <label className="form-label">Output Variables</label>
-                            <button
-                              className="btn btn-secondary btn-sm"
+                            <Button
+                              variant="secondary"
+                              size="sm"
                               onClick={() => addOutputVariable(step.id)}
                             >
                               <Plus size={12} />
                               Add Variable
-                            </button>
+                            </Button>
                           </div>
                           {step.outputVariables && step.outputVariables.length > 0 ? (
                             <div className="output-vars-list">
@@ -632,13 +633,13 @@ export default function WorkflowEditorPage() {
                                       placeholder={variable.extractionMethod === 'json_path' ? 'e.g., data.items[0].id' : 'e.g., id: (\\d+)'}
                                     />
                                   )}
-                                  <button
-                                    className="btn-icon"
+                                  <Button
+                                    icon
                                     onClick={() => removeOutputVariable(step.id, varIndex)}
                                     title="Remove variable"
                                   >
                                     <Trash2 size={14} />
-                                  </button>
+                                  </Button>
                                 </div>
                               ))}
                             </div>
@@ -708,14 +709,17 @@ export default function WorkflowEditorPage() {
                     <div className="execution-item-info">
                       <div className="execution-item-name">{exec.name}</div>
                       <div className="execution-item-meta">
-                        <span className={`badge badge-sm ${
-                          exec.status === 'completed' ? 'badge-success' :
-                          exec.status === 'failed' ? 'badge-error' :
-                          exec.status === 'running' ? 'badge-warning' :
-                          exec.status === 'paused' ? 'badge-info' : 'badge-neutral'
-                        }`}>
+                        <Badge
+                          variant={
+                            exec.status === 'completed' ? 'success' :
+                            exec.status === 'failed' ? 'error' :
+                            exec.status === 'running' ? 'warning' :
+                            exec.status === 'paused' ? 'info' : 'neutral'
+                          }
+                          size="sm"
+                        >
                           {exec.status}
-                        </span>
+                        </Badge>
                         <span className="execution-item-date">
                           {new Date(exec.createdAt).toLocaleDateString()} {new Date(exec.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                         </span>

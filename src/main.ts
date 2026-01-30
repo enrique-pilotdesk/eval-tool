@@ -2,6 +2,10 @@ import { app, BrowserWindow, ipcMain, dialog } from 'electron';
 import https from 'node:https';
 import path from 'node:path';
 import started from 'electron-squirrel-startup';
+
+// Vite globals injected at build time
+declare const MAIN_WINDOW_VITE_DEV_SERVER_URL: string | undefined;
+declare const MAIN_WINDOW_VITE_NAME: string;
 import { storage } from './main/storage';
 import { evaluationRunner } from './main/evaluationRunner';
 import { playgroundRunner } from './main/playgroundRunner';

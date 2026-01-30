@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Workflow as WorkflowIcon } from 'lucide-react';
 import type { Workflow } from '@shared/types';
+import { Badge, Button, EmptyState } from '../components/ui';
 
 export default function WorkflowsPage() {
   const navigate = useNavigate();
@@ -33,16 +34,16 @@ export default function WorkflowsPage() {
     navigate(`/workflows/${workflow.id}`);
   }
 
-  function getDecompositionStatusBadge(status: Workflow['decompositionStatus']) {
+  function getDecompositionStatusVariant(status: Workflow['decompositionStatus']): 'success' | 'warning' | 'error' | 'neutral' {
     switch (status) {
       case 'completed':
-        return 'badge-success';
+        return 'success';
       case 'pending':
-        return 'badge-warning';
+        return 'warning';
       case 'failed':
-        return 'badge-error';
+        return 'error';
       default:
-        return 'badge-neutral';
+        return 'neutral';
     }
   }
 
@@ -64,23 +65,23 @@ export default function WorkflowsPage() {
       <header className="page-header">
         <h1 className="page-title">Workflows</h1>
         <div className="page-actions">
-          <button className="btn btn-primary" onClick={handleCreate}>
+          <Button variant="primary" onClick={handleCreate}>
             + New Workflow
-          </button>
+          </Button>
         </div>
       </header>
       <div className="page-content">
         {workflows.length === 0 ? (
-          <div className="empty-state">
-            <WorkflowIcon className="empty-state-icon" size={48} />
-            <h2 className="empty-state-title">No workflows yet</h2>
-            <p className="empty-state-description">
-              Create a workflow to define multi-step tasks that an AI agent can execute sequentially.
-            </p>
-            <button className="btn btn-primary" onClick={handleCreate}>
-              + Create Workflow
-            </button>
-          </div>
+          <EmptyState
+            icon={<WorkflowIcon size={48} />}
+            title="No workflows yet"
+            description="Create a workflow to define multi-step tasks that an AI agent can execute sequentially."
+            action={
+              <Button variant="primary" onClick={handleCreate}>
+                + Create Workflow
+              </Button>
+            }
+          />
         ) : (
           <div className="list">
             {workflows.map((workflow) => (
@@ -96,9 +97,9 @@ export default function WorkflowsPage() {
                     {workflow.description && ` — ${workflow.description}`}
                   </div>
                 </div>
-                <span className={`badge ${getDecompositionStatusBadge(workflow.decompositionStatus)}`}>
+                <Badge variant={getDecompositionStatusVariant(workflow.decompositionStatus)}>
                   {workflow.decompositionStatus}
-                </span>
+                </Badge>
               </div>
             ))}
           </div>

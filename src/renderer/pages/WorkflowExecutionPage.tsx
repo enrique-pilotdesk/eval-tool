@@ -1,8 +1,8 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { ArrowLeft, Play, Square, SkipForward, Check, Clock, AlertCircle, Pause, Loader2, Wrench, ChevronDown, ChevronRight } from 'lucide-react';
-import Select from '../components/Select';
-import type { WorkflowExecution, Workflow, WorkflowProgress, WorkflowStepResult, ToolCall, ConversationTurn, WorkflowExecutionRun, WorkflowContext, JudgeResult } from '@shared/types';
+import { Badge, Button, Modal, Select } from '../components/ui';
+import type { WorkflowExecution, Workflow, WorkflowProgress, WorkflowStepResult, ToolCall, ConversationTurn, WorkflowContext, JudgeResult } from '@shared/types';
 
 // Represents either the current run or a historical run
 interface DisplayRun {
@@ -188,21 +188,6 @@ export default function WorkflowExecutionPage() {
     }
   }
 
-  function getStatusBadgeClass(status: WorkflowExecution['status']) {
-    switch (status) {
-      case 'completed':
-        return 'badge-success';
-      case 'running':
-        return 'badge-warning';
-      case 'paused':
-        return 'badge-info';
-      case 'failed':
-        return 'badge-error';
-      default:
-        return 'badge-neutral';
-    }
-  }
-
   function formatRunDate(dateStr: string): string {
     const date = new Date(dateStr);
     return date.toLocaleDateString() + ' ' + date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
@@ -365,10 +350,10 @@ export default function WorkflowExecutionPage() {
       <>
         <header className="page-header">
           <div className="page-header-left">
-            <button className="btn btn-secondary btn-back" onClick={handleBack}>
+            <Button variant="secondary" className="btn-back" onClick={handleBack}>
               <ArrowLeft size={16} />
               Back
-            </button>
+            </Button>
             <h1 className="page-title">Loading...</h1>
           </div>
         </header>
@@ -384,10 +369,10 @@ export default function WorkflowExecutionPage() {
       <>
         <header className="page-header">
           <div className="page-header-left">
-            <button className="btn btn-secondary btn-back" onClick={handleBack}>
+            <Button variant="secondary" className="btn-back" onClick={handleBack}>
               <ArrowLeft size={16} />
               Back
-            </button>
+            </Button>
             <h1 className="page-title">Execution Not Found</h1>
           </div>
         </header>
@@ -409,14 +394,19 @@ export default function WorkflowExecutionPage() {
     <>
       <header className="page-header">
         <div className="page-header-left">
-          <button className="btn btn-secondary btn-back" onClick={handleBack}>
+          <Button variant="secondary" className="btn-back" onClick={handleBack}>
             <ArrowLeft size={16} />
             Back
-          </button>
+          </Button>
           <h1 className="page-title">{execution.name}</h1>
-          <span className={`badge ${getStatusBadgeClass(execution.status)}`}>
+          <Badge variant={
+            execution.status === 'completed' ? 'success' :
+            execution.status === 'failed' ? 'error' :
+            execution.status === 'running' ? 'warning' :
+            execution.status === 'paused' ? 'info' : 'neutral'
+          }>
             {execution.status}
-          </span>
+          </Badge>
           {availableRuns.length > 1 && (
             <Select
               className="form-select-sm run-selector"
@@ -432,20 +422,20 @@ export default function WorkflowExecutionPage() {
         </div>
         <div className="page-actions">
           {isRunning && (
-            <button className="btn btn-warning" onClick={handleStop}>
+            <Button variant="warning" onClick={handleStop}>
               <Square size={16} />
               Stop
-            </button>
+            </Button>
           )}
           {!isRunning && !isPaused && (
-            <button className="btn btn-primary" onClick={handleRun}>
+            <Button variant="primary" onClick={handleRun}>
               <Play size={16} />
               {execution.stepResults.some((r) => r.status !== 'pending') ? 'Re-run' : 'Run'}
-            </button>
+            </Button>
           )}
-          <button className="btn btn-danger" onClick={handleDelete}>
+          <Button variant="danger" onClick={handleDelete}>
             Delete
-          </button>
+          </Button>
         </div>
       </header>
 
@@ -509,10 +499,10 @@ export default function WorkflowExecutionPage() {
           {selectedRun?.judgeResult && (
             <div className="judge-result-summary">
               <h4>Judge Result</h4>
-              <span className={`badge ${selectedRun.judgeResult.passed ? 'badge-success' : 'badge-error'}`}>
+              <Badge variant={selectedRun.judgeResult.passed ? 'success' : 'error'}>
                 {selectedRun.judgeResult.passed ? 'Pass' : 'Fail'}
                 {selectedRun.judgeResult.score !== undefined && ` (${selectedRun.judgeResult.score})`}
-              </span>
+              </Badge>
             </div>
           )}
         </div>
@@ -541,7 +531,8 @@ export default function WorkflowExecutionPage() {
                   if (!stepGroups.has(entry.stepIndex)) {
                     stepGroups.set(entry.stepIndex, []);
                   }
-                  stepGroups.get(entry.stepIndex)!.push(entry);
+                  const group = stepGroups.get(entry.stepIndex);
+                  if (group) group.push(entry);
                 });
 
                 return Array.from(stepGroups.entries()).map(([stepIndex, entries]) => {
@@ -666,62 +657,51 @@ export default function WorkflowExecutionPage() {
       </div>
 
       {/* Pause & Prompt Modal */}
-      {showPauseModal && progress?.pauseContext && (
-        <div className="editor-overlay">
-          <div className="editor-panel pause-modal">
-            <div className="editor-header">
-              <h2 className="editor-title">Step Paused - User Input Required</h2>
+      <Modal isOpen={showPauseModal && !!progress?.pauseContext} onClose={() => setShowPauseModal(false)} title="Step Paused - User Input Required">
+        <Modal.Content>
+          <div className="pause-info">
+            <div className="pause-reason">
+              <strong>Reason:</strong> {progress?.pauseReason}
             </div>
-
-            <div className="editor-content">
-              <div className="pause-info">
-                <div className="pause-reason">
-                  <strong>Reason:</strong> {progress.pauseReason}
-                </div>
-                {progress.pauseContext.previousAttempts.length > 0 && (
-                  <div className="pause-attempts">
-                    <strong>Previous Attempts:</strong>
-                    {progress.pauseContext.previousAttempts.map((attempt, i) => (
-                      <div key={i} className="attempt-item">
-                        <span className="attempt-number">Attempt {attempt.attemptNumber}</span>
-                        <span className="attempt-error">{attempt.error}</span>
-                      </div>
-                    ))}
+            {progress?.pauseContext?.previousAttempts && progress.pauseContext.previousAttempts.length > 0 && (
+              <div className="pause-attempts">
+                <strong>Previous Attempts:</strong>
+                {progress.pauseContext.previousAttempts.map((attempt, i) => (
+                  <div key={i} className="attempt-item">
+                    <span className="attempt-number">Attempt {attempt.attemptNumber}</span>
+                    <span className="attempt-error">{attempt.error}</span>
                   </div>
-                )}
+                ))}
               </div>
-
-              <div className="form-group">
-                <label className="form-label">Provide additional context or instructions:</label>
-                <textarea
-                  className="form-textarea"
-                  value={userInput}
-                  onChange={(e) => setUserInput(e.target.value)}
-                  placeholder="Enter instructions to help the step succeed..."
-                  rows={4}
-                />
-              </div>
-            </div>
-
-            <div className="editor-footer">
-              <div className="editor-footer-actions">
-                <button className="btn btn-secondary" onClick={handleSkip}>
-                  <SkipForward size={16} />
-                  Skip Step
-                </button>
-                <button
-                  className="btn btn-primary"
-                  onClick={handleResume}
-                  disabled={!userInput.trim()}
-                >
-                  <Play size={16} />
-                  Resume with Input
-                </button>
-              </div>
-            </div>
+            )}
           </div>
-        </div>
-      )}
+
+          <div className="form-group">
+            <label className="form-label">Provide additional context or instructions:</label>
+            <textarea
+              className="form-textarea"
+              value={userInput}
+              onChange={(e) => setUserInput(e.target.value)}
+              placeholder="Enter instructions to help the step succeed..."
+              rows={4}
+            />
+          </div>
+        </Modal.Content>
+        <Modal.Footer>
+          <Button variant="secondary" onClick={handleSkip}>
+            <SkipForward size={16} />
+            Skip Step
+          </Button>
+          <Button
+            variant="primary"
+            onClick={handleResume}
+            disabled={!userInput.trim()}
+          >
+            <Play size={16} />
+            Resume with Input
+          </Button>
+        </Modal.Footer>
+      </Modal>
     </>
   );
 }

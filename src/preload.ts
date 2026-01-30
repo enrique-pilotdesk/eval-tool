@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron';
-import type { EntityType, Settings, McpServer, McpToolDefinition, ToolCall, WorkflowStep, WorkflowProgress } from './shared/types';
+import type { EntityType, Settings, McpServer, McpToolDefinition, ToolCall, TokenUsage, WorkflowStep, WorkflowProgress } from './shared/types';
 
 // Expose protected methods that allow the renderer process to use
 // ipcRenderer without exposing the entire object
@@ -74,7 +74,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
       agentId: string,
       input: string,
       history: Array<{ role: string; content: string }>
-    ): Promise<{ output: string; toolCalls?: ToolCall[] }> =>
+    ): Promise<{ output: string; toolCalls?: ToolCall[]; model?: string; tokenUsage?: TokenUsage }> =>
       ipcRenderer.invoke('playground:run', agentId, input, history),
     onStream: (callback: (data: { type: string; content?: string; toolCall?: ToolCall; done?: boolean }) => void) => {
       const subscription = (_event: Electron.IpcRendererEvent, data: { type: string; content?: string; toolCall?: ToolCall; done?: boolean }) =>
@@ -146,7 +146,7 @@ export type ElectronAPI = {
       agentId: string,
       input: string,
       history: Array<{ role: string; content: string }>
-    ) => Promise<{ output: string; toolCalls?: ToolCall[] }>;
+    ) => Promise<{ output: string; toolCalls?: ToolCall[]; model?: string; tokenUsage?: TokenUsage }>;
     onStream: (callback: (data: { type: string; content?: string; toolCall?: ToolCall; done?: boolean }) => void) => () => void;
   };
   workflow: {

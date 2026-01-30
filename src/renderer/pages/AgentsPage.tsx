@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Bot } from 'lucide-react';
 import type { Agent } from '@shared/types';
+import { Badge, Button, EmptyState } from '../components/ui';
 
 export default function AgentsPage() {
   const navigate = useNavigate();
@@ -51,23 +52,23 @@ export default function AgentsPage() {
       <header className="page-header">
         <h1 className="page-title">Agents</h1>
         <div className="page-actions">
-          <button className="btn btn-primary" onClick={handleCreate}>
+          <Button variant="primary" onClick={handleCreate}>
             + New Agent
-          </button>
+          </Button>
         </div>
       </header>
       <div className="page-content">
         {agents.length === 0 ? (
-          <div className="empty-state">
-            <Bot className="empty-state-icon" size={48} />
-            <h2 className="empty-state-title">No agents yet</h2>
-            <p className="empty-state-description">
-              Create your first agent to start testing.
-            </p>
-            <button className="btn btn-primary" onClick={handleCreate}>
-              + Create Agent
-            </button>
-          </div>
+          <EmptyState
+            icon={<Bot size={48} />}
+            title="No agents yet"
+            description="Create your first agent to start testing."
+            action={
+              <Button variant="primary" onClick={handleCreate}>
+                + Create Agent
+              </Button>
+            }
+          />
         ) : (
           <div className="list">
             {agents.map((agent) => (
@@ -83,9 +84,9 @@ export default function AgentsPage() {
                     {agent.description && ` — ${agent.description}`}
                   </div>
                 </div>
-                <span className="badge badge-neutral">
+                <Badge variant="neutral">
                   {agent.mcpServerIds?.length || 0} MCP servers
-                </span>
+                </Badge>
               </div>
             ))}
           </div>

@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { ArrowLeft, Eye, EyeOff } from 'lucide-react';
 import type { McpServer, McpServerAuth, McpToolDefinition } from '@shared/types';
-import Select from '../components/Select';
+import { Button, Select, Toggle } from '../components/ui';
 
 type AuthType = McpServerAuth['type'];
 
@@ -160,10 +160,10 @@ export default function McpServerEditorPage() {
       <>
         <header className="page-header">
           <div className="page-header-left">
-            <button className="btn btn-secondary btn-back" onClick={handleCancel}>
+            <Button variant="secondary" className="btn-back" onClick={handleCancel}>
               <ArrowLeft size={16} />
               Back
-            </button>
+            </Button>
             <h1 className="page-title">Loading...</h1>
           </div>
         </header>
@@ -178,21 +178,21 @@ export default function McpServerEditorPage() {
     <>
       <header className="page-header">
         <div className="page-header-left">
-          <button className="btn btn-secondary btn-back" onClick={handleCancel}>
+          <Button variant="secondary" className="btn-back" onClick={handleCancel}>
             <ArrowLeft size={16} />
             Back
-          </button>
+          </Button>
           <h1 className="page-title">{isNew ? 'New MCP Server' : 'Edit MCP Server'}</h1>
         </div>
         <div className="page-actions">
           {!isNew && existingServer && (
-            <button className="btn btn-danger" onClick={handleDelete}>
+            <Button variant="danger" onClick={handleDelete}>
               Delete
-            </button>
+            </Button>
           )}
-          <button className="btn btn-primary" onClick={handleSave} disabled={!name.trim() || !isValidUrl}>
+          <Button variant="primary" onClick={handleSave} disabled={!name.trim() || !isValidUrl}>
             Save
-          </button>
+          </Button>
         </div>
       </header>
       <div className="page-content">
@@ -247,17 +247,11 @@ export default function McpServerEditorPage() {
 
               <div className="form-group">
                 <label className="form-label">Status</label>
-                <div className="toggle-with-label">
-                  <label className="toggle-switch">
-                    <input
-                      type="checkbox"
-                      checked={enabled}
-                      onChange={(e) => setEnabled(e.target.checked)}
-                    />
-                    <span className="toggle-slider"></span>
-                  </label>
-                  <span className="toggle-label-text">{enabled ? 'Enabled' : 'Disabled'}</span>
-                </div>
+                <Toggle
+                  checked={enabled}
+                  onChange={(e) => setEnabled(e.target.checked)}
+                  label={enabled ? 'Enabled' : 'Disabled'}
+                />
                 <p className="form-hint">Disabled servers won't be available for agents</p>
               </div>
             </div>
@@ -330,13 +324,14 @@ export default function McpServerEditorPage() {
               <label className="form-label" style={{ marginBottom: 0 }}>
                 Test Connection
               </label>
-              <button
-                className="btn btn-secondary btn-sm"
+              <Button
+                variant="secondary"
+                size="sm"
                 onClick={handleTestConnection}
                 disabled={!isValidUrl || testing}
               >
                 {testing ? 'Testing...' : 'Test'}
-              </button>
+              </Button>
             </div>
 
             {testResult && (

@@ -1,4 +1,4 @@
-import Select from '../components/Select';
+import { Badge, Button, Card, Select } from '../components/ui';
 
 export default function PalettePage() {
   return (
@@ -80,29 +80,29 @@ export default function PalettePage() {
             <div className="button-group">
               <span className="button-group-label">Primary</span>
               <div className="button-row">
-                <button className="btn btn-primary">Default</button>
-                <button className="btn btn-primary" disabled>Disabled</button>
+                <Button variant="primary">Default</Button>
+                <Button variant="primary" disabled>Disabled</Button>
               </div>
             </div>
             <div className="button-group">
               <span className="button-group-label">Secondary</span>
               <div className="button-row">
-                <button className="btn btn-secondary">Default</button>
-                <button className="btn btn-secondary" disabled>Disabled</button>
+                <Button variant="secondary">Default</Button>
+                <Button variant="secondary" disabled>Disabled</Button>
               </div>
             </div>
             <div className="button-group">
               <span className="button-group-label">Danger</span>
               <div className="button-row">
-                <button className="btn btn-danger">Default</button>
-                <button className="btn btn-danger" disabled>Disabled</button>
+                <Button variant="danger">Default</Button>
+                <Button variant="danger" disabled>Disabled</Button>
               </div>
             </div>
             <div className="button-group">
               <span className="button-group-label">Warning</span>
               <div className="button-row">
-                <button className="btn btn-warning">Default</button>
-                <button className="btn btn-warning" disabled>Disabled</button>
+                <Button variant="warning">Default</Button>
+                <Button variant="warning" disabled>Disabled</Button>
               </div>
             </div>
           </div>
@@ -112,10 +112,10 @@ export default function PalettePage() {
         <section className="palette-section">
           <h2 className="palette-section-title">Badges</h2>
           <div className="badge-grid">
-            <span className="badge badge-neutral">Neutral</span>
-            <span className="badge badge-success">Success</span>
-            <span className="badge badge-warning">Warning</span>
-            <span className="badge badge-error">Error</span>
+            <Badge variant="neutral">Neutral</Badge>
+            <Badge variant="success">Success</Badge>
+            <Badge variant="warning">Warning</Badge>
+            <Badge variant="error">Error</Badge>
           </div>
         </section>
 
@@ -156,17 +156,17 @@ export default function PalettePage() {
         <section className="palette-section">
           <h2 className="palette-section-title">Cards</h2>
           <div className="card-grid">
-            <div className="card">
-              <h3 className="card-title">Card Title</h3>
-              <p className="card-description">This is a basic card with some description text.</p>
-            </div>
-            <div className="card">
-              <h3 className="card-title">Card with Content</h3>
-              <p className="card-description">Cards can contain any content.</p>
+            <Card>
+              <Card.Title>Card Title</Card.Title>
+              <Card.Description>This is a basic card with some description text.</Card.Description>
+            </Card>
+            <Card>
+              <Card.Title>Card with Content</Card.Title>
+              <Card.Description>Cards can contain any content.</Card.Description>
               <div style={{ marginTop: '12px' }}>
-                <button className="btn btn-primary">Action</button>
+                <Button variant="primary">Action</Button>
               </div>
-            </div>
+            </Card>
           </div>
         </section>
 
@@ -179,21 +179,21 @@ export default function PalettePage() {
                 <div className="list-item-title">List Item Title</div>
                 <div className="list-item-subtitle">Subtitle text here</div>
               </div>
-              <span className="badge badge-success">Active</span>
+              <Badge variant="success">Active</Badge>
             </div>
             <div className="list-item">
               <div className="list-item-content">
                 <div className="list-item-title">Another Item</div>
                 <div className="list-item-subtitle">More description</div>
               </div>
-              <span className="badge badge-neutral">Pending</span>
+              <Badge variant="neutral">Pending</Badge>
             </div>
             <div className="list-item">
               <div className="list-item-content">
                 <div className="list-item-title">Third Item</div>
                 <div className="list-item-subtitle">With error state</div>
               </div>
-              <span className="badge badge-error">Failed</span>
+              <Badge variant="error">Failed</Badge>
             </div>
           </div>
         </section>

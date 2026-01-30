@@ -105,7 +105,7 @@ export class WorkflowDecomposer {
       }
 
       // Convert to WorkflowStep objects with proper structure
-      const steps: WorkflowStep[] = parsed.steps.map((step: {
+      type ParsedStep = {
         name?: string;
         prompt?: string;
         expectedOutputDescription?: string;
@@ -114,7 +114,8 @@ export class WorkflowDecomposer {
           extractionMethod?: 'full_output' | 'json_path' | 'regex';
           extractionPattern?: string;
         }>;
-      }, index: number) => ({
+      };
+      const steps: WorkflowStep[] = (parsed.steps as ParsedStep[]).map((step, index) => ({
         id: crypto.randomUUID(),
         name: step.name || `Step ${index + 1}`,
         prompt: step.prompt || '',

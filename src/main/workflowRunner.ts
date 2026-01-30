@@ -12,6 +12,7 @@ import type {
   WorkflowProgress,
   WorkflowVariable,
   StepRetryAttempt,
+  StepRetryPolicy,
   Settings,
   McpServer,
   McpToolDefinition,
@@ -147,7 +148,8 @@ class WorkflowRunner {
 
         if (!success) {
           // Step failed and couldn't be recovered
-          if (execution.status === 'paused') {
+          // Note: executeStepWithRetry may have changed status to 'paused'
+          if ((execution.status as string) === 'paused') {
             // Waiting for user input - exit the loop
             await storage.write('workflowExecutions', execution);
             return;
@@ -724,7 +726,7 @@ Required variables: ${varNames}`);
         (block: { type: string }) => block.type === 'text'
       );
       if (textBlocks.length > 0) {
-        finalOutput = textBlocks.map((b: { text: string }) => b.text).join('\n');
+        finalOutput = textBlocks.map((b: { text?: string }) => b.text || '').join('\n');
         // Stream the assistant response in real-time
         if (onStream) {
           onStream(finalOutput, 'assistant');
@@ -741,12 +743,14 @@ Required variables: ${varNames}`);
       let shouldBreakDueToRepeatedFailures = false;
 
       for (const toolUse of toolUseBlocks) {
-        const serverId = toolToServer.get(toolUse.name);
+        const toolName = toolUse.name || 'unknown';
+        const toolId = toolUse.id || crypto.randomUUID();
+        const serverId = toolToServer.get(toolName);
         const server = serverId ? serverMap.get(serverId) : undefined;
 
         const toolCall: ToolCall = {
           id: crypto.randomUUID(),
-          toolName: toolUse.name,
+          toolName,
           serverId: serverId || 'unknown',
           serverName: server?.name || 'Unknown Server',
           input: toolUse.input as Record<string, unknown>,
@@ -755,7 +759,7 @@ Required variables: ${varNames}`);
         if (serverId) {
           const result = await mcpClientManager.callTool(
             serverId,
-            toolUse.name,
+            toolName,
             toolUse.input as Record<string, unknown>
           );
           toolCall.output = result.output;
@@ -764,10 +768,10 @@ Required variables: ${varNames}`);
 
           // Track consecutive failures of the same tool
           if (result.error) {
-            if (lastFailedTool === toolUse.name) {
+            if (lastFailedTool === toolName) {
               consecutiveFailures++;
             } else {
-              lastFailedTool = toolUse.name;
+              lastFailedTool = toolName;
               consecutiveFailures = 1;
             }
           } else {
@@ -777,14 +781,14 @@ Required variables: ${varNames}`);
 
           toolResults.push({
             type: 'tool_result',
-            tool_use_id: toolUse.id,
+            tool_use_id: toolId,
             content: result.error || result.output,
           });
         } else {
           toolCall.error = 'Server not found';
           toolResults.push({
             type: 'tool_result',
-            tool_use_id: toolUse.id,
+            tool_use_id: toolId,
             content: 'Error: Server not found',
           });
         }
@@ -879,7 +883,7 @@ Required variables: ${varNames}`);
         break;
       }
 
-      messages.push(assistantMessage);
+      messages.push({ role: 'assistant', ...assistantMessage });
 
       let shouldBreakDueToRepeatedFailures = false;
 
@@ -1060,6 +1064,8 @@ Respond with ONLY a JSON object in this exact format:
           missingInfo: parsed.missingInfo,
         };
       }
+      // No valid JSON found in response
+      return { status: 'complete', reason: 'Could not parse evaluation response' };
     } catch (error) {
       console.error('Failed to evaluate step output:', error);
       const errorMessage = error instanceof Error ? error.message : String(error);
@@ -1195,7 +1201,7 @@ Respond with ONLY a JSON object in this exact format:
     template: string,
     context: WorkflowContext,
     steps: WorkflowStep[],
-    retryPolicy?: { retryPromptTemplate?: string },
+    retryPolicy?: StepRetryPolicy,
     retryHistory?: StepRetryAttempt[]
   ): string {
     let resolved = template;
@@ -1499,7 +1505,7 @@ Respond with ONLY a JSON object in this exact format:
         (block: { type: string }) => block.type === 'text'
       );
       if (textBlocks.length > 0) {
-        finalOutput = textBlocks.map((b: { text: string }) => b.text).join('\n');
+        finalOutput = textBlocks.map((b: { text?: string }) => b.text || '').join('\n');
       }
 
       if (toolUseBlocks.length === 0 || response.stopReason === 'end_turn') {
@@ -1512,12 +1518,14 @@ Respond with ONLY a JSON object in this exact format:
       let shouldBreakDueToRepeatedFailures = false;
 
       for (const toolUse of toolUseBlocks) {
-        const serverId = toolToServer.get(toolUse.name);
+        const toolName = toolUse.name || 'unknown';
+        const toolId = toolUse.id || crypto.randomUUID();
+        const serverId = toolToServer.get(toolName);
         const server = serverId ? serverMap.get(serverId) : undefined;
 
         const toolCall: ToolCall = {
           id: crypto.randomUUID(),
-          toolName: toolUse.name,
+          toolName,
           serverId: serverId || 'unknown',
           serverName: server?.name || 'Unknown Server',
           input: toolUse.input as Record<string, unknown>,
@@ -1526,7 +1534,7 @@ Respond with ONLY a JSON object in this exact format:
         if (serverId) {
           const result = await mcpClientManager.callTool(
             serverId,
-            toolUse.name,
+            toolName,
             toolUse.input as Record<string, unknown>
           );
           toolCall.output = result.output;
@@ -1535,10 +1543,10 @@ Respond with ONLY a JSON object in this exact format:
 
           // Track consecutive failures of the same tool
           if (result.error) {
-            if (lastFailedTool === toolUse.name) {
+            if (lastFailedTool === toolName) {
               consecutiveFailures++;
             } else {
-              lastFailedTool = toolUse.name;
+              lastFailedTool = toolName;
               consecutiveFailures = 1;
             }
           } else {
@@ -1548,14 +1556,14 @@ Respond with ONLY a JSON object in this exact format:
 
           toolResults.push({
             type: 'tool_result',
-            tool_use_id: toolUse.id,
+            tool_use_id: toolId,
             content: result.error || result.output,
           });
         } else {
           toolCall.error = 'Server not found';
           toolResults.push({
             type: 'tool_result',
-            tool_use_id: toolUse.id,
+            tool_use_id: toolId,
             content: 'Error: Server not found',
           });
         }
@@ -1721,7 +1729,7 @@ Respond with ONLY a JSON object in this exact format:
         break;
       }
 
-      messages.push(assistantMessage);
+      messages.push({ role: 'assistant', ...assistantMessage });
 
       let shouldBreakDueToRepeatedFailures = false;
 

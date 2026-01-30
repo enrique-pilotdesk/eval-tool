@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { Play, ArrowLeft, Info } from 'lucide-react';
-import Select from '../components/Select';
 import type { Evaluation, EvaluationResult, EvaluationSummary, Agent, TestSuite, Judge, ToolCall, TestPrompt } from '@shared/types';
+import { Badge, Button, EmptyState, Modal, Select } from '../components/ui';
 
 interface EvaluationProgress {
   evaluationId: string;
@@ -162,13 +162,13 @@ export default function EvaluationsPage() {
     return testSuites.find(s => s.id === id)?.name || 'Unknown Suite';
   }
 
-  function getStatusBadgeClass(status: Evaluation['status']) {
+  function getStatusBadgeVariant(status: Evaluation['status']): 'success' | 'warning' | 'error' | 'neutral' {
     switch (status) {
-      case 'completed': return 'badge-success';
-      case 'running': return 'badge-warning';
-      case 'judging': return 'badge-warning';
-      case 'failed': return 'badge-error';
-      default: return 'badge-neutral';
+      case 'completed': return 'success';
+      case 'running': return 'warning';
+      case 'judging': return 'warning';
+      case 'failed': return 'error';
+      default: return 'neutral';
     }
   }
 
@@ -249,44 +249,44 @@ export default function EvaluationsPage() {
       <>
         <header className="page-header">
           <div className="page-header-left">
-            <button className="btn btn-secondary btn-back" onClick={() => setSelectedEvaluation(null)}>
+            <Button variant="secondary" className="btn-back" onClick={() => setSelectedEvaluation(null)}>
               <ArrowLeft size={16} />
               Back
-            </button>
+            </Button>
             <h1 className="page-title">{selectedEvaluation.name}</h1>
           </div>
           <div className="page-actions">
             {selectedEvaluation.status === 'running' ? (
-              <button
-                className="btn btn-warning"
+              <Button
+                variant="warning"
                 onClick={() => stopEvaluation(selectedEvaluation.id)}
               >
                 Stop
-              </button>
+              </Button>
             ) : (
               <>
                 {hasFailedResults(selectedEvaluation) && (
-                  <button
-                    className="btn btn-warning"
+                  <Button
+                    variant="warning"
                     onClick={() => retryFailed(selectedEvaluation.id)}
                   >
                     Retry Failed
-                  </button>
+                  </Button>
                 )}
-                <button
-                  className="btn btn-primary"
+                <Button
+                  variant="primary"
                   onClick={() => runEvaluation(selectedEvaluation.id)}
                 >
                   {selectedEvaluation.results.length > 0 ? 'Re-run All' : 'Run'}
-                </button>
+                </Button>
               </>
             )}
-            <button
-              className="btn btn-danger"
+            <Button
+              variant="danger"
               onClick={() => handleDelete(selectedEvaluation.id)}
             >
               Delete
-            </button>
+            </Button>
           </div>
         </header>
         <div className="page-content">
@@ -315,9 +315,9 @@ export default function EvaluationsPage() {
                 </Select>
               </div>
               <div className="eval-config-item eval-config-status">
-                <span className={`badge ${getStatusBadgeClass(selectedEvaluation.status)}`}>
+                <Badge variant={getStatusBadgeVariant(selectedEvaluation.status)}>
                   {selectedEvaluation.status}
-                </span>
+                </Badge>
               </div>
             </div>
 
@@ -497,22 +497,22 @@ export default function EvaluationsPage() {
                                 </td>
                                 <td className="col-result">
                                   {isRunning ? (
-                                    <span className="badge badge-warning">Running</span>
+                                    <Badge variant="warning">Running</Badge>
                                   ) : isPending ? (
-                                    <span className="badge badge-neutral">Pending</span>
+                                    <Badge variant="neutral">Pending</Badge>
                                   ) : isFailed ? (
-                                    <span className="badge badge-error">Failed</span>
+                                    <Badge variant="error">Failed</Badge>
                                   ) : result.judgeResult ? (
-                                    <span className={`badge ${result.judgeResult.passed ? 'badge-success' : 'badge-error'}`}>
+                                    <Badge variant={result.judgeResult.passed ? 'success' : 'error'}>
                                       {result.judgeResult.passed ? 'Pass' : 'Fail'}
                                       {result.judgeResult.score !== undefined && ` (${result.judgeResult.score})`}
-                                    </span>
+                                    </Badge>
                                   ) : selectedEvaluation.judgeId && (selectedEvaluation.status === 'judging' || selectedEvaluation.status === 'running') ? (
-                                    <span className="badge badge-warning">Judging</span>
+                                    <Badge variant="warning">Judging</Badge>
                                   ) : selectedEvaluation.judgeId ? (
-                                    <span className="badge badge-neutral">Pending</span>
+                                    <Badge variant="neutral">Pending</Badge>
                                   ) : (
-                                    <span className="badge badge-success">Done</span>
+                                    <Badge variant="success">Done</Badge>
                                   )}
                                 </td>
                               </tr>
@@ -527,12 +527,12 @@ export default function EvaluationsPage() {
                 return (
                   <div className="empty-state">
                     <p>No results yet. Run this evaluation to see results.</p>
-                    <button
-                      className="btn btn-primary"
+                    <Button
+                      variant="primary"
                       onClick={() => runEvaluation(selectedEvaluation.id)}
                     >
                       Run Evaluation
-                    </button>
+                    </Button>
                   </div>
                 );
               }
@@ -542,15 +542,16 @@ export default function EvaluationsPage() {
         </div>
 
         {/* Rubric Detail Modal */}
-        {selectedResult && selectedResult.judgeResult?.criteria && (
-          <div className="editor-overlay" onClick={() => setSelectedResult(null)}>
-            <div className="editor-panel rubric-detail-panel" onClick={(e) => e.stopPropagation()}>
-              <div className="editor-header">
-                <h2 className="editor-title">Rubric Scoring Details</h2>
-                <button className="btn-icon" onClick={() => setSelectedResult(null)}>✕</button>
-              </div>
-
-              <div className="editor-content">
+        <Modal
+          isOpen={!!(selectedResult && selectedResult.judgeResult?.criteria)}
+          onClose={() => setSelectedResult(null)}
+        >
+          <Modal.Header onClose={() => setSelectedResult(null)}>
+            Rubric Scoring Details
+          </Modal.Header>
+          <Modal.Content>
+            {selectedResult && selectedResult.judgeResult?.criteria && (
+              <>
                 <div className="rubric-detail-section">
                   <h4 className="rubric-detail-label">Prompt</h4>
                   <div className="rubric-detail-text">{selectedResult.input}</div>
@@ -586,71 +587,71 @@ export default function EvaluationsPage() {
 
                 <div className="rubric-detail-section">
                   <h4 className="rubric-detail-label">Result</h4>
-                  <span className={`badge ${selectedResult.judgeResult.passed ? 'badge-success' : 'badge-error'}`}>
+                  <Badge variant={selectedResult.judgeResult.passed ? 'success' : 'error'}>
                     {selectedResult.judgeResult.passed ? 'Pass' : 'Fail'}
-                  </span>
+                  </Badge>
                 </div>
-              </div>
-            </div>
-          </div>
-        )}
+              </>
+            )}
+          </Modal.Content>
+        </Modal>
 
         {/* Tool Calls Modal */}
-        {selectedToolCalls && (
-          <div className="editor-overlay" onClick={() => setSelectedToolCalls(null)}>
-            <div className="editor-panel tool-calls-modal" onClick={(e) => e.stopPropagation()}>
-              <div className="editor-header">
-                <h2 className="editor-title">Tool Calls ({selectedToolCalls.length})</h2>
-                <button className="btn-icon" onClick={() => setSelectedToolCalls(null)}>✕</button>
-              </div>
-
-              <div className="editor-content">
-                <div className="tool-call-list">
-                  {selectedToolCalls.map((call, index) => (
-                    <div key={call.id} className="tool-call-item">
-                      <div className="tool-call-header">
-                        <div>
-                          <div className="tool-call-name">{index + 1}. {call.toolName}</div>
-                          <div className="tool-call-server">{call.serverName}</div>
-                        </div>
-                        {call.durationMs !== undefined && (
-                          <div className="tool-call-duration">{call.durationMs}ms</div>
-                        )}
+        <Modal
+          isOpen={!!selectedToolCalls}
+          onClose={() => setSelectedToolCalls(null)}
+        >
+          <Modal.Header onClose={() => setSelectedToolCalls(null)}>
+            Tool Calls ({selectedToolCalls?.length || 0})
+          </Modal.Header>
+          <Modal.Content>
+            {selectedToolCalls && (
+              <div className="tool-call-list">
+                {selectedToolCalls.map((call, index) => (
+                  <div key={call.id} className="tool-call-item">
+                    <div className="tool-call-header">
+                      <div>
+                        <div className="tool-call-name">{index + 1}. {call.toolName}</div>
+                        <div className="tool-call-server">{call.serverName}</div>
                       </div>
-                      <div className="tool-call-body">
-                        <div className="tool-call-section">
-                          <div className="tool-call-label">Input</div>
-                          <div className="tool-call-content">
-                            {JSON.stringify(call.input, null, 2)}
-                          </div>
+                      {call.durationMs !== undefined && (
+                        <div className="tool-call-duration">{call.durationMs}ms</div>
+                      )}
+                    </div>
+                    <div className="tool-call-body">
+                      <div className="tool-call-section">
+                        <div className="tool-call-label">Input</div>
+                        <div className="tool-call-content">
+                          {JSON.stringify(call.input, null, 2)}
                         </div>
-                        <div className="tool-call-section">
-                          <div className="tool-call-label">
-                            {call.error ? 'Error' : 'Output'}
-                          </div>
-                          <div className={`tool-call-content ${call.error ? 'tool-call-error' : ''}`}>
-                            {call.error || call.output || '(no output)'}
-                          </div>
+                      </div>
+                      <div className="tool-call-section">
+                        <div className="tool-call-label">
+                          {call.error ? 'Error' : 'Output'}
+                        </div>
+                        <div className={`tool-call-content ${call.error ? 'tool-call-error' : ''}`}>
+                          {call.error || call.output || '(no output)'}
                         </div>
                       </div>
                     </div>
-                  ))}
-                </div>
+                  </div>
+                ))}
               </div>
-            </div>
-          </div>
-        )}
+            )}
+          </Modal.Content>
+        </Modal>
 
         {/* Expected Result Modal */}
-        {selectedExpectedPrompt && (
-          <div className="editor-overlay" onClick={() => setSelectedExpectedPrompt(null)}>
-            <div className="editor-panel expected-result-modal" onClick={(e) => e.stopPropagation()}>
-              <div className="editor-header">
-                <h2 className="editor-title">Expected Result</h2>
-                <button className="btn-icon" onClick={() => setSelectedExpectedPrompt(null)}>✕</button>
-              </div>
-
-              <div className="editor-content">
+        <Modal
+          isOpen={!!selectedExpectedPrompt}
+          onClose={() => setSelectedExpectedPrompt(null)}
+        >
+          <Modal.Header onClose={() => setSelectedExpectedPrompt(null)}>
+            Expected Result
+          </Modal.Header>
+          <Modal.Content>
+            {selectedExpectedPrompt && (
+              <>
                 <div className="expected-result-section">
                   <h4 className="expected-result-label">Prompt</h4>
                   <div className="expected-result-text">{selectedExpectedPrompt.input}</div>
@@ -669,10 +670,10 @@ export default function EvaluationsPage() {
                     <div className="expected-result-text">{selectedExpectedPrompt.expectedOutput}</div>
                   </div>
                 )}
-              </div>
-            </div>
-          </div>
-        )}
+              </>
+            )}
+          </Modal.Content>
+        </Modal>
       </>
     );
   }
@@ -682,36 +683,36 @@ export default function EvaluationsPage() {
       <header className="page-header">
         <h1 className="page-title">Evaluations</h1>
         <div className="page-actions">
-          <button
-            className="btn btn-primary"
+          <Button
+            variant="primary"
             onClick={handleCreate}
             disabled={agents.length === 0 || testSuites.length === 0}
           >
             + New Evaluation
-          </button>
+          </Button>
         </div>
       </header>
       <div className="page-content">
         {agents.length === 0 || testSuites.length === 0 ? (
-          <div className="empty-state">
-            <Play className="empty-state-icon" size={48} />
-            <h2 className="empty-state-title">Not ready yet</h2>
-            <p className="empty-state-description">
-              {agents.length === 0 && 'Create an agent first. '}
-              {testSuites.length === 0 && 'Create a test suite first.'}
-            </p>
-          </div>
+          <EmptyState
+            icon={<Play size={48} />}
+            title="Not ready yet"
+            description={
+              (agents.length === 0 ? 'Create an agent first. ' : '') +
+              (testSuites.length === 0 ? 'Create a test suite first.' : '')
+            }
+          />
         ) : evaluations.length === 0 ? (
-          <div className="empty-state">
-            <Play className="empty-state-icon" size={48} />
-            <h2 className="empty-state-title">No evaluations yet</h2>
-            <p className="empty-state-description">
-              Run an evaluation to test an agent against a test suite.
-            </p>
-            <button className="btn btn-primary" onClick={handleCreate}>
-              + Run Evaluation
-            </button>
-          </div>
+          <EmptyState
+            icon={<Play size={48} />}
+            title="No evaluations yet"
+            description="Run an evaluation to test an agent against a test suite."
+            action={
+              <Button variant="primary" onClick={handleCreate}>
+                + Run Evaluation
+              </Button>
+            }
+          />
         ) : (
           <div className="list">
             {evaluations.map((evaluation) => (
@@ -729,92 +730,84 @@ export default function EvaluationsPage() {
                     {getAgentName(evaluation.agentId)} • {getTestSuiteName(evaluation.testSuiteId)}
                   </div>
                 </div>
-                <span className={`badge ${getStatusBadgeClass(evaluation.status)}`}>
+                <Badge variant={getStatusBadgeVariant(evaluation.status)}>
                   {evaluation.status}
-                </span>
+                </Badge>
               </div>
             ))}
           </div>
         )}
       </div>
 
-      {isCreating && (
-        <div className="editor-overlay">
-          <div className="editor-panel">
-            <div className="editor-header">
-              <h2 className="editor-title">New Evaluation</h2>
-              <button className="btn-icon" onClick={() => setIsCreating(false)}>✕</button>
-            </div>
-
-            <div className="editor-content">
-              <div className="form-group">
-                <label className="form-label">Name (optional)</label>
-                <input
-                  type="text"
-                  className="form-input"
-                  value={evalName}
-                  onChange={(e) => setEvalName(e.target.value)}
-                  placeholder="Auto-generated if empty"
-                />
-              </div>
-
-              <div className="form-group">
-                <label className="form-label">Agent</label>
-                <Select
-                  value={selectedAgentId}
-                  onChange={(e) => setSelectedAgentId(e.target.value)}
-                >
-                  {agents.map((agent) => (
-                    <option key={agent.id} value={agent.id}>{agent.name}</option>
-                  ))}
-                </Select>
-              </div>
-
-              <div className="form-group">
-                <label className="form-label">Test Suite</label>
-                <Select
-                  value={selectedTestSuiteId}
-                  onChange={(e) => setSelectedTestSuiteId(e.target.value)}
-                >
-                  {testSuites.map((suite) => (
-                    <option key={suite.id} value={suite.id}>
-                      {suite.name} ({suite.prompts.length} prompts)
-                    </option>
-                  ))}
-                </Select>
-              </div>
-
-              <div className="form-group">
-                <label className="form-label">Judge (optional)</label>
-                <Select
-                  value={selectedJudgeId}
-                  onChange={(e) => setSelectedJudgeId(e.target.value)}
-                >
-                  <option value="">No judge - manual review</option>
-                  {judges.map((judge) => (
-                    <option key={judge.id} value={judge.id}>{judge.name}</option>
-                  ))}
-                </Select>
-              </div>
-            </div>
-
-            <div className="editor-footer">
-              <div className="editor-footer-actions">
-                <button className="btn btn-secondary" onClick={() => setIsCreating(false)}>
-                  Cancel
-                </button>
-                <button
-                  className="btn btn-primary"
-                  onClick={handleCreateEvaluation}
-                  disabled={!selectedAgentId || !selectedTestSuiteId}
-                >
-                  Create Evaluation
-                </button>
-              </div>
-            </div>
+      {/* Create Evaluation Modal */}
+      <Modal isOpen={isCreating} onClose={() => setIsCreating(false)}>
+        <Modal.Header onClose={() => setIsCreating(false)}>
+          New Evaluation
+        </Modal.Header>
+        <Modal.Content>
+          <div className="form-group">
+            <label className="form-label">Name (optional)</label>
+            <input
+              type="text"
+              className="form-input"
+              value={evalName}
+              onChange={(e) => setEvalName(e.target.value)}
+              placeholder="Auto-generated if empty"
+            />
           </div>
-        </div>
-      )}
+
+          <div className="form-group">
+            <label className="form-label">Agent</label>
+            <Select
+              value={selectedAgentId}
+              onChange={(e) => setSelectedAgentId(e.target.value)}
+            >
+              {agents.map((agent) => (
+                <option key={agent.id} value={agent.id}>{agent.name}</option>
+              ))}
+            </Select>
+          </div>
+
+          <div className="form-group">
+            <label className="form-label">Test Suite</label>
+            <Select
+              value={selectedTestSuiteId}
+              onChange={(e) => setSelectedTestSuiteId(e.target.value)}
+            >
+              {testSuites.map((suite) => (
+                <option key={suite.id} value={suite.id}>
+                  {suite.name} ({suite.prompts.length} prompts)
+                </option>
+              ))}
+            </Select>
+          </div>
+
+          <div className="form-group">
+            <label className="form-label">Judge (optional)</label>
+            <Select
+              value={selectedJudgeId}
+              onChange={(e) => setSelectedJudgeId(e.target.value)}
+            >
+              <option value="">No judge - manual review</option>
+              {judges.map((judge) => (
+                <option key={judge.id} value={judge.id}>{judge.name}</option>
+              ))}
+            </Select>
+          </div>
+        </Modal.Content>
+        <Modal.Footer>
+          <Button variant="secondary" onClick={() => setIsCreating(false)}>
+            Cancel
+          </Button>
+          <Button
+            variant="primary"
+            onClick={handleCreateEvaluation}
+            disabled={!selectedAgentId || !selectedTestSuiteId}
+          >
+            Create Evaluation
+          </Button>
+        </Modal.Footer>
+      </Modal>
     </>
   );
 }

@@ -138,7 +138,9 @@ export class McpClientManager {
           : JSON.stringify(result.content, null, 2);
       } else {
         // Last resort: check if there's anything else in the result we can show
-        const { isError, ...rest } = anyResult;
+        const rest = Object.fromEntries(
+          Object.entries(anyResult).filter(([key]) => key !== 'isError')
+        );
         if (Object.keys(rest).length > 0) {
           output = JSON.stringify(rest, null, 2);
         }

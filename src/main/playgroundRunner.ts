@@ -38,7 +38,6 @@ class PlaygroundRunner {
     input: string,
     history: ConversationMessage[]
   ): Promise<{ output: string; toolCalls?: ToolCall[]; model: string; tokenUsage?: TokenUsage }> {
-    const startTime = Date.now();
     const agent = await storage.read<Agent>('agents', agentId);
     if (!agent) {
       throw new Error('Agent not found');
@@ -167,7 +166,7 @@ class PlaygroundRunner {
         (block: { type: string }) => block.type === 'text'
       );
       if (textBlocks.length > 0) {
-        finalOutput = textBlocks.map((b: { text: string }) => b.text).join('\n');
+        finalOutput = textBlocks.map((b: { text?: string }) => b.text || '').join('\n');
       }
 
       if (toolUseBlocks.length === 0 || response.stopReason === 'end_turn') {
@@ -179,12 +178,14 @@ class PlaygroundRunner {
       const toolResults: Array<{ type: 'tool_result'; tool_use_id: string; content: string }> = [];
 
       for (const toolUse of toolUseBlocks) {
-        const serverId = toolToServer.get(toolUse.name);
+        const toolName = toolUse.name || 'unknown';
+        const toolId = toolUse.id || crypto.randomUUID();
+        const serverId = toolToServer.get(toolName);
         const server = serverId ? serverMap.get(serverId) : undefined;
 
         const toolCall: ToolCall = {
           id: crypto.randomUUID(),
-          toolName: toolUse.name,
+          toolName,
           serverId: serverId || 'unknown',
           serverName: server?.name || 'Unknown Server',
           input: toolUse.input as Record<string, unknown>,
@@ -196,7 +197,7 @@ class PlaygroundRunner {
         if (serverId) {
           const result = await mcpClientManager.callTool(
             serverId,
-            toolUse.name,
+            toolName,
             toolUse.input as Record<string, unknown>
           );
           toolCall.output = result.output;
@@ -205,14 +206,14 @@ class PlaygroundRunner {
 
           toolResults.push({
             type: 'tool_result',
-            tool_use_id: toolUse.id,
+            tool_use_id: toolId,
             content: result.error || result.output,
           });
         } else {
           toolCall.error = 'Server not found';
           toolResults.push({
             type: 'tool_result',
-            tool_use_id: toolUse.id,
+            tool_use_id: toolId,
             content: 'Error: Server not found',
           });
         }
@@ -612,7 +613,8 @@ class PlaygroundRunner {
                         function: { name: tc.function?.name || '', arguments: '' },
                       });
                     }
-                    const existing = toolCalls.get(index)!;
+                    const existing = toolCalls.get(index);
+                    if (!existing) continue;
                     if (tc.id) existing.id = tc.id;
                     if (tc.function?.name) existing.function.name = tc.function.name;
                     if (tc.function?.arguments) existing.function.arguments += tc.function.arguments;

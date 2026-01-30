@@ -3,7 +3,7 @@ import { useParams, useNavigate } from 'react-router-dom';
 import { ArrowLeft, Plus, Trash2 } from 'lucide-react';
 import type { Judge, RubricCriterion, NumericScoringConfig } from '@shared/types';
 import { PROVIDERS, MODELS, getDefaultModel, type ProviderType } from '@shared/config';
-import Select from '../components/Select';
+import { Button, Select } from '../components/ui';
 
 const DEFAULT_CRITERION: RubricCriterion = {
   name: '',
@@ -159,10 +159,10 @@ export default function JudgeEditorPage() {
       <>
         <header className="page-header">
           <div className="page-header-left">
-            <button className="btn btn-secondary btn-back" onClick={handleCancel}>
+            <Button variant="secondary" className="btn-back" onClick={handleCancel}>
               <ArrowLeft size={16} />
               Back
-            </button>
+            </Button>
             <h1 className="page-title">Loading...</h1>
           </div>
         </header>
@@ -177,21 +177,21 @@ export default function JudgeEditorPage() {
     <>
       <header className="page-header">
         <div className="page-header-left">
-          <button className="btn btn-secondary btn-back" onClick={handleCancel}>
+          <Button variant="secondary" className="btn-back" onClick={handleCancel}>
             <ArrowLeft size={16} />
             Back
-          </button>
+          </Button>
           <h1 className="page-title">{isNew ? 'New Judge' : 'Edit Judge'}</h1>
         </div>
         <div className="page-actions">
           {!isNew && existingJudge && (
-            <button className="btn btn-danger" onClick={handleDelete}>
+            <Button variant="danger" onClick={handleDelete}>
               Delete
-            </button>
+            </Button>
           )}
-          <button className="btn btn-primary" onClick={handleSave}>
+          <Button variant="primary" onClick={handleSave}>
             Save
-          </button>
+          </Button>
         </div>
       </header>
       <div className="page-content">
@@ -343,14 +343,14 @@ export default function JudgeEditorPage() {
                             max={100}
                           />
                         </div>
-                        <button
-                          type="button"
-                          className="btn-icon rubric-remove-btn"
+                        <Button
+                          icon
+                          className="rubric-remove-btn"
                           onClick={() => handleRemoveCriterion(index)}
                           disabled={rubricCriteria.length <= 1}
                         >
                           <Trash2 size={16} />
-                        </button>
+                        </Button>
                       </div>
                       <input
                         type="text"
@@ -361,14 +361,14 @@ export default function JudgeEditorPage() {
                       />
                     </div>
                   ))}
-                  <button
-                    type="button"
-                    className="btn btn-secondary rubric-add-btn"
+                  <Button
+                    variant="secondary"
+                    className="rubric-add-btn"
                     onClick={handleAddCriterion}
                   >
                     <Plus size={16} />
                     Add Criterion
-                  </button>
+                  </Button>
                   <p className="form-hint">
                     Total max score: {rubricCriteria.reduce((sum, c) => sum + c.maxScore, 0)}
                   </p>

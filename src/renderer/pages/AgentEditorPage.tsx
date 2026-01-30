@@ -3,7 +3,7 @@ import { useParams, useNavigate } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
 import type { Agent, ModelParameters, McpServer } from '@shared/types';
 import { PROVIDERS, MODELS, getDefaultModel, type ProviderType } from '@shared/config';
-import Select from '../components/Select';
+import { Button, Select, Toggle } from '../components/ui';
 
 export default function AgentEditorPage() {
   const { id } = useParams<{ id: string }>();
@@ -127,10 +127,10 @@ export default function AgentEditorPage() {
       <>
         <header className="page-header">
           <div className="page-header-left">
-            <button className="btn btn-secondary btn-back" onClick={handleCancel}>
+            <Button variant="secondary" className="btn-back" onClick={handleCancel}>
               <ArrowLeft size={16} />
               Back
-            </button>
+            </Button>
             <h1 className="page-title">Loading...</h1>
           </div>
         </header>
@@ -145,21 +145,21 @@ export default function AgentEditorPage() {
     <>
       <header className="page-header">
         <div className="page-header-left">
-          <button className="btn btn-secondary btn-back" onClick={handleCancel}>
+          <Button variant="secondary" className="btn-back" onClick={handleCancel}>
             <ArrowLeft size={16} />
             Back
-          </button>
+          </Button>
           <h1 className="page-title">{isNew ? 'New Agent' : 'Edit Agent'}</h1>
         </div>
         <div className="page-actions">
           {!isNew && existingAgent && (
-            <button className="btn btn-danger" onClick={handleDelete}>
+            <Button variant="danger" onClick={handleDelete}>
               Delete
-            </button>
+            </Button>
           )}
-          <button className="btn btn-primary" onClick={handleSave}>
+          <Button variant="primary" onClick={handleSave}>
             Save
-          </button>
+          </Button>
         </div>
       </header>
       <div className="page-content">
@@ -290,14 +290,11 @@ export default function AgentEditorPage() {
                         className="mcp-server-item"
                         onClick={() => toggleMcpServer(server.id)}
                       >
-                        <label className="toggle-switch" onClick={(e) => e.stopPropagation()}>
-                          <input
-                            type="checkbox"
-                            checked={isSelected}
-                            onChange={() => toggleMcpServer(server.id)}
-                          />
-                          <span className="toggle-slider"></span>
-                        </label>
+                        <Toggle
+                          checked={isSelected}
+                          onChange={() => toggleMcpServer(server.id)}
+                          onClick={(e) => e.stopPropagation()}
+                        />
                         <div className="mcp-server-info">
                           <div className="mcp-server-name">{server.name}</div>
                           <div className="mcp-server-tools">
