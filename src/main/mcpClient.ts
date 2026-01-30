@@ -3,24 +3,7 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import type { McpServer, McpToolDefinition } from '../shared/types';
 
 const TOOL_CALL_TIMEOUT = 30000; // 30 seconds
-const MAX_RETRIES = 2;
-
-// Errors that indicate a connection issue worth retrying
-const CONNECTION_ERROR_PATTERNS = [
-  'terminated',
-  'connection closed',
-  'socket hang up',
-  'ECONNRESET',
-  'ECONNREFUSED',
-  'fetch failed',
-];
-
-function isConnectionError(error: string): boolean {
-  const lowerError = error.toLowerCase();
-  return CONNECTION_ERROR_PATTERNS.some((pattern) =>
-    lowerError.includes(pattern.toLowerCase())
-  );
-}
+const MAX_RETRIES = 1; // Reduced since we create fresh connections
 
 interface McpConnection {
   client: Client;
@@ -28,15 +11,46 @@ interface McpConnection {
 }
 
 export class McpClientManager {
-  private connections: Map<string, McpConnection> = new Map();
+  // Cache server configs for reconnection, but connections are per-call
+  private serverConfigs: Map<string, McpServer> = new Map();
+  private toolsCache: Map<string, McpToolDefinition[]> = new Map();
 
   async connect(server: McpServer): Promise<McpToolDefinition[]> {
-    // Check if already connected
-    const existing = this.connections.get(server.id);
-    if (existing) {
-      return this.listTools(server.id);
+    // Store server config for later use
+    this.serverConfigs.set(server.id, server);
+
+    // Check cache first
+    const cached = this.toolsCache.get(server.id);
+    if (cached) {
+      return cached;
     }
 
+    // Create a temporary connection just to list tools
+    const { client } = await this.createConnection(server);
+
+    try {
+      const result = await client.listTools();
+      const tools = result.tools.map((tool) => ({
+        name: tool.name,
+        description: tool.description || '',
+        inputSchema: tool.inputSchema as object,
+      }));
+
+      // Cache the tools
+      this.toolsCache.set(server.id, tools);
+
+      return tools;
+    } finally {
+      // Always close the connection after listing tools
+      try {
+        await client.close();
+      } catch {
+        // Ignore close errors
+      }
+    }
+  }
+
+  private async createConnection(server: McpServer): Promise<McpConnection> {
     const transport = new StreamableHTTPClientTransport(
       new URL(server.url),
       {
@@ -53,39 +67,18 @@ export class McpClientManager {
 
     await client.connect(transport);
 
-    this.connections.set(server.id, { client, server });
-
-    return this.listTools(server.id);
+    return { client, server };
   }
 
   async disconnect(serverId: string): Promise<void> {
-    const connection = this.connections.get(serverId);
-    if (connection) {
-      try {
-        await connection.client.close();
-      } catch {
-        // Ignore close errors during disconnect
-      }
-      this.connections.delete(serverId);
-    }
-  }
-
-  async reconnect(serverId: string): Promise<void> {
-    const connection = this.connections.get(serverId);
-    if (!connection) {
-      throw new Error(`No connection found for server ${serverId}`);
-    }
-
-    const server = connection.server;
-    await this.disconnect(serverId);
-    await this.connect(server);
+    // Just remove from cache - connections are per-call now
+    this.serverConfigs.delete(serverId);
+    this.toolsCache.delete(serverId);
   }
 
   async disconnectAll(): Promise<void> {
-    const promises = Array.from(this.connections.keys()).map((id) =>
-      this.disconnect(id)
-    );
-    await Promise.all(promises);
+    this.serverConfigs.clear();
+    this.toolsCache.clear();
   }
 
   async testConnection(
@@ -93,7 +86,6 @@ export class McpClientManager {
   ): Promise<{ success: boolean; tools?: McpToolDefinition[]; error?: string }> {
     try {
       const tools = await this.connect(server);
-      await this.disconnect(server.id);
       return { success: true, tools };
     } catch (error) {
       return {
@@ -104,18 +96,17 @@ export class McpClientManager {
   }
 
   async listTools(serverId: string): Promise<McpToolDefinition[]> {
-    const connection = this.connections.get(serverId);
-    if (!connection) {
-      throw new Error(`Not connected to server ${serverId}`);
+    const cached = this.toolsCache.get(serverId);
+    if (cached) {
+      return cached;
     }
 
-    const result = await connection.client.listTools();
+    const server = this.serverConfigs.get(serverId);
+    if (!server) {
+      throw new Error(`Server ${serverId} not found`);
+    }
 
-    return result.tools.map((tool) => ({
-      name: tool.name,
-      description: tool.description || '',
-      inputSchema: tool.inputSchema as object,
-    }));
+    return this.connect(server);
   }
 
   async callTool(
@@ -124,17 +115,28 @@ export class McpClientManager {
     args: Record<string, unknown>
   ): Promise<{ output: string; error?: string; durationMs: number }> {
     const startTime = Date.now();
+    const server = this.serverConfigs.get(serverId);
+
+    if (!server) {
+      return {
+        output: '',
+        error: `Server ${serverId} not configured`,
+        durationMs: Date.now() - startTime,
+      };
+    }
+
     let lastError: string = 'Unknown error';
 
     for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
-      const connection = this.connections.get(serverId);
-      if (!connection) {
-        throw new Error(`Not connected to server ${serverId}`);
-      }
+      let client: Client | null = null;
 
       try {
+        // Create a fresh connection for each tool call
+        const connection = await this.createConnection(server);
+        client = connection.client;
+
         const result = await Promise.race([
-          connection.client.callTool({ name: toolName, arguments: args }),
+          client.callTool({ name: toolName, arguments: args }),
           new Promise<never>((_, reject) =>
             setTimeout(() => reject(new Error('Tool call timeout')), TOOL_CALL_TIMEOUT)
           ),
@@ -183,21 +185,6 @@ export class McpClientManager {
 
         if (result.isError) {
           const errorMsg = output || 'Tool call failed';
-
-          // Check if this is a connection error worth retrying
-          if (isConnectionError(errorMsg) && attempt < MAX_RETRIES) {
-            console.log(
-              `Connection error "${errorMsg}" on attempt ${attempt + 1}, reconnecting...`
-            );
-            lastError = errorMsg;
-            try {
-              await this.reconnect(serverId);
-            } catch (reconnectError) {
-              console.error('Reconnect failed:', reconnectError);
-            }
-            continue;
-          }
-
           return { output: '', error: errorMsg, durationMs };
         }
 
@@ -206,25 +193,21 @@ export class McpClientManager {
         const errorMsg = error instanceof Error ? error.message : 'Unknown error';
         lastError = errorMsg;
 
-        // Check if this is a connection error worth retrying
-        if (isConnectionError(errorMsg) && attempt < MAX_RETRIES) {
-          console.log(
-            `Connection error "${errorMsg}" on attempt ${attempt + 1}, reconnecting...`
-          );
-          try {
-            await this.reconnect(serverId);
-          } catch (reconnectError) {
-            console.error('Reconnect failed:', reconnectError);
-          }
+        if (attempt < MAX_RETRIES) {
+          console.log(`Tool call failed (attempt ${attempt + 1}): ${errorMsg}, retrying...`);
+          // Small delay before retry
+          await new Promise(resolve => setTimeout(resolve, 500));
           continue;
         }
-
-        const durationMs = Date.now() - startTime;
-        return {
-          output: '',
-          error: errorMsg,
-          durationMs,
-        };
+      } finally {
+        // Always close the connection
+        if (client) {
+          try {
+            await client.close();
+          } catch {
+            // Ignore close errors
+          }
+        }
       }
     }
 
@@ -238,7 +221,7 @@ export class McpClientManager {
   }
 
   isConnected(serverId: string): boolean {
-    return this.connections.has(serverId);
+    return this.serverConfigs.has(serverId);
   }
 
   private buildHeaders(server: McpServer): Record<string, string> {

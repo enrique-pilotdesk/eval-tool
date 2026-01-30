@@ -158,11 +158,17 @@ export class StorageService {
 
       const loadedSettings = { ...defaultSettings, ...JSON.parse(content) };
 
-      // If settings specify a different data path, switch to it
+      // If settings specify a different data path, switch to it and re-read from there
       if (loadedSettings.dataPath && loadedSettings.dataPath !== this.dataPath) {
         this.setDataPath(loadedSettings.dataPath);
-        // Update default settings to reflect new path
-        defaultSettings.dataPath = this.dataPath;
+
+        // Re-read settings from the new data path to get the full settings (including API keys)
+        const newSettingsPath = this.getSettingsPath();
+        if (fs.existsSync(newSettingsPath)) {
+          const newContent = fs.readFileSync(newSettingsPath, 'utf-8');
+          const newSettings = { ...defaultSettings, ...JSON.parse(newContent) };
+          return newSettings;
+        }
       }
 
       return loadedSettings;

@@ -289,7 +289,8 @@ class WorkflowRunner {
         const startTime = Date.now();
         const result = await this.executeStepWithContinuation(
           workflowPrompt, agent, settings, mcpServers,
-          execution.context, workflow.steps, (content, role) => {
+          execution.context, workflow.steps, step.outputVariables || [],
+          (content, role) => {
             onProgress({
               ...this.buildProgress(execution, workflow),
               streamingContent: content,
@@ -366,6 +367,7 @@ class WorkflowRunner {
     mcpServers: McpServer[],
     context: WorkflowContext,
     steps: WorkflowStep[],
+    outputVariables: { name: string }[],
     onStream?: (content: string, role: 'user' | 'assistant') => void
   ): Promise<{
     output: string;
@@ -388,6 +390,18 @@ class WorkflowRunner {
     // Check if step needs continuation
     while (continuationAttempts < MAX_CONTINUATIONS) {
       if (!isProviderSupported(agent.provider)) break;
+
+      // Quick check: if we have output variables defined and can extract them all,
+      // consider the step complete without making an LLM evaluation call
+      if (outputVariables.length > 0) {
+        const extracted = extractVariables(lastResult.output, outputVariables as Parameters<typeof extractVariables>[1]);
+        const allVariablesExtracted = outputVariables.every(
+          (v) => extracted[v.name] !== undefined && extracted[v.name] !== ''
+        );
+        if (allVariablesExtracted) {
+          return { ...lastResult, conversationHistory };
+        }
+      }
 
       const evaluation = await evaluateStepOutput(
         lastResult.output,
